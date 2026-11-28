@@ -67,7 +67,10 @@ progress::-moz-progress-bar { background: var(--acid); }
 #beast { image-rendering: pixelated; position: absolute; --boss-width: min(70%, 340px); width: min(98%, calc(var(--boss-width) * var(--boss-span, 1))); height: auto; left: 50%; bottom: 24%; filter: drop-shadow(0 15px 0 #1b112c80); transform: translateX(-50%); animation: idle 2s steps(4) infinite alternate; }
 @keyframes idle { to { transform: translate(-50%, -8px); } }
 .arena[data-state="danger"] #beast { filter: drop-shadow(0 0 18px #ff567b) brightness(1.3); }
-.arena[data-state="hit"] #beast { filter: brightness(2) drop-shadow(0 0 15px #e8ff75); }
+.arena #beast[data-impact] { filter: brightness(2) drop-shadow(0 0 15px #e8ff75); }
+.arena[data-state="danger"] #beast[data-impact] {
+  filter: brightness(2) drop-shadow(0 0 10px #e8ff75) drop-shadow(0 0 18px #ff567b);
+}
 .arena[data-state="win"] #beast { opacity: .28; animation: none; }
 #combat-fx { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 2; }
 .camera-frame { position: absolute; right: 3%; bottom: 15%; width: clamp(96px, 22%, 195px); aspect-ratio: 4 / 3; border: 1px solid #a596bd; background: #16131d; border-radius: 8px; overflow: hidden; z-index: 2; }

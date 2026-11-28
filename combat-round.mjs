@@ -33,6 +33,7 @@ const auraCapacity = auraStages.at(-1).chargeMs;
 const micAuraChargeRate = 1.4;
 const beamDuration = 420;
 const guardDuration = 3000;
+const bossImpactDuration = 170;
 
 /** Create the session state and the actions that can update it. */
 export function createCombatRound({ mode, session, mobile: mobileMode, fight, now }, feedback) {
@@ -48,7 +49,7 @@ export function createCombatRound({ mode, session, mobile: mobileMode, fight, no
     cameraBonusEligible: mode === 'camera' && !learning && !training,
     powerCharges: 0, blockBonusUntil: 0, nextPower: now,
     keyboardGuard: false, shaken: false,
-    readGesture: gestures(), hitUntil: 0, auraMs: 0, damageTaken: 0, lastTick: now,
+    readGesture: gestures(), bossImpactUntil: 0, auraMs: 0, damageTaken: 0, lastTick: now,
     locks: learning || training ? [] : bossLocksForOrder(fight.lockOrder, fight.profile),
     nextHeal: now + battleTiming.healQuietTime + battleTiming.healFullInterval,
     warningStart: randomWarningStart(), burnTickAt: Infinity,
@@ -71,13 +72,16 @@ export function createCombatRound({ mode, session, mobile: mobileMode, fight, no
     feedback.health(fighter, round.hp[fighter], maxHp);
   }
 
-  /** Resolve lock-aware damage and postpone passive recovery on a landed hit. */
+  /** Resolve lock-aware damage, trigger the boss impact cue, and postpone recovery. */
   function damageBoss(damage, move, now, auraStage) {
     // The move drills use the real effects. Health gates only appear in the lock lessons.
-    if (isTutorial() && !lesson().lock) return { dealt: Math.min(round.hp.enemy, damage), lock: null };
-    const hit = bossHit(round.locks, round.hp.enemy, damage, move, auraStage);
-    if (hit.dealt) setHealth('enemy', hit.hp);
-    if (hit.dealt || hit.credited) {
+    const practice = isTutorial() && !lesson().lock;
+    const hit = practice ? { dealt: Math.min(round.hp.enemy, damage), lock: null } :
+      bossHit(round.locks, round.hp.enemy, damage, move, auraStage);
+    const impact = hit.dealt || hit.credited;
+    if (impact) round.bossImpactUntil = now + bossImpactDuration;
+    if (impact && !practice) {
+      if (hit.dealt) setHealth('enemy', hit.hp);
       round.nextHeal = now + battleTiming.healQuietTime + healInterval();
       feedback.locks(round.locks);
     }
@@ -225,7 +229,6 @@ export function createCombatRound({ mode, session, mobile: mobileMode, fight, no
     round.attackPose = { move, until: now + 360 };
     feedback.effect(move, now);
     const flameOutcome = hitFlameCharge(move, now);
-    if (hit.dealt || hit.credited) round.hitUntil = now + 170;
     const damageText = isTutorial() ? hit.dealt + ' damage' : '−' + hit.dealt + ' HP';
     const waveOutcome = flameOutcome || lockImpact(hit) || label + (bonus ? ' counter' : '') + ' · ' + damageText;
     const healOutcome = move === 'power' && !current && !healBlockReason() ? applyAuraHeal(now) : '';
@@ -311,7 +314,6 @@ export function createCombatRound({ mode, session, mobile: mobileMode, fight, no
     const damage = Math.max(1, Math.round(baseDamage * playerDamageScale())) * stage.multiplier;
     const hit = damageBoss(damage, 'beam', now, stage.level);
     const flameOutcome = hitFlameCharge('beam', now, stage.level);
-    if (hit.dealt || hit.credited) round.hitUntil = now + 170;
     const outcome = flameOutcome || lockImpact(hit) || stage.multiplier + '× laser · ' +
       (isTutorial() ? hit.dealt + ' damage' : '−' + hit.dealt + ' HP');
     confirmPose('clap', outcome, now);

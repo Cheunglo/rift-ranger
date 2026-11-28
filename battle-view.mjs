@@ -97,6 +97,7 @@ export function createBattleView(cameraSession, cameraBonusPercent) {
     document.body.classList.remove('mobile-play');
     burnStatus.hidden = shakenStatus.hidden = powerStock.hidden = true;
     cameraBonusStatus.hidden = true;
+    bossCanvas.removeAttribute('data-impact');
     visuals.clear();
     setBattleHudVisible(false);
     tutorialPanel.hidden = true;
@@ -163,6 +164,7 @@ export function createBattleView(cameraSession, cameraBonusPercent) {
     const windUp = combat.windUpForDraw();
     const damagePulse = round.damagePulseAt === undefined ? 0 :
       Math.max(0, 1 - (now - round.damagePulseAt) / damagePulseDuration);
+    bossCanvas.toggleAttribute('data-impact', now < round.bossImpactUntil);
     visuals.render(now, {
       left: Boolean(tracked?.left || guard || bothArms || windUp.left),
       right: !round.shaken && Boolean(tracked?.right || attack === 'basic' || bothArms || windUp.right),
@@ -199,7 +201,7 @@ export function createBattleView(cameraSession, cameraBonusPercent) {
       guardBroken,
       guardBreakDrill: lessons[round.lessonIndex]?.id === 'guard-break',
     });
-    arena.dataset.state = danger ? 'danger' : now < round.hitUntil ? 'hit' : 'ready';
+    arena.dataset.state = danger ? 'danger' : 'ready';
     renderBossLabel(warning?.label ?? 'Boss warning');
     if (warning) showWarning(round, warning.message, true, warning.hint, warning.showGuardPose);
     else if (now < round.strikeNoticeUntil) showWarning(round, round.strikeNotice);

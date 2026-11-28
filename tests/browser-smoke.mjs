@@ -184,6 +184,31 @@ test('Flame Breath pulses the armour on contact and on each Burn tick', { timeou
   }
 });
 
+test('a boss hit flashes while the Flame Breath warning stays active', { timeout: 20000 }, async t => {
+  const page = await openGame(t, { viewport: { width: 1280, height: 720 } });
+  await page.clock.install();
+  await page.locator('#training').click();
+  await page.locator('#keyboard').click();
+  await page.locator('#training-move').selectOption('flame');
+  await page.locator('#training-add-move').click();
+  const now = await page.evaluate(() => Date.now());
+  await page.clock.pauseAt(now + 100);
+  await page.locator('#training-run-queue').click();
+  await page.clock.runFor(1800);
+  await holdKey(page, 'k');
+
+  const arena = page.locator('#arena');
+  const boss = page.locator('#beast');
+  assert.equal(await arena.getAttribute('data-state'), 'danger');
+  assert(Number(await page.locator('#enemy').getAttribute('value')) < 100);
+  const impact = await boss.evaluate(sprite => getComputedStyle(sprite).filter);
+  assert.match(impact, /brightness\(2\)/);
+  assert.equal((impact.match(/drop-shadow/g) ?? []).length, 2);
+  await page.clock.runFor(200);
+  assert.equal(await arena.getAttribute('data-state'), 'danger');
+  assert.equal(await boss.getAttribute('data-impact'), null);
+});
+
 test('training queues three real attacks and lets the chosen boss reach zero HP', { timeout: 30000 }, async t => {
   const page = await openGame(t, { viewport: { width: 390, height: 740 }, hasTouch: true });
   await page.clock.install();
