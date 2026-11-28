@@ -1,5 +1,5 @@
 // Owns the start menu, session selection, and the result overlay.
-import { byId, showBattleResult, showOverlay } from './battle-hud.mjs?v=64';
+import { byId, showBattleResult, showOverlay } from './battle-hud.mjs?v=79';
 import { bossBodies } from './boss-bodies.mjs?v=70';
 import { bossProfiles } from './boss-profiles.mjs?v=64';
 import { defaultStatus } from './camera-session.mjs?v=73';

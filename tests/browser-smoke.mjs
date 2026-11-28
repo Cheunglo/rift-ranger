@@ -61,6 +61,11 @@ async function rangerArmourPixel(page) {
   });
 }
 
+/** Read the current damage glow intensity on a health bar. */
+async function healthPulse(bar) {
+  return bar.evaluate(progress => Number(progress.style.getPropertyValue('--hp-pulse')));
+}
+
 test('desktop controls use Space and display combat HP from round state', { timeout: 20000 }, async t => {
   const page = await openGame(t, { viewport: { width: 1280, height: 620 } });
   await page.clock.install();
@@ -175,12 +180,20 @@ test('Flame Breath pulses the armour on contact and on each Burn tick', { timeou
   await page.clock.runFor(7160);
   assert.equal(await health.getAttribute('value'), '90');
   assert((await rangerArmourPixel(page))[1] > base[1] + 40);
+  assert(await healthPulse(health) > .5);
+  assert.equal(await healthPulse(page.locator('#enemy')), 0);
+  await page.clock.runFor(160);
+  assert((await rangerArmourPixel(page))[1] > base[1] + 10);
+  assert(await healthPulse(health) > .1);
+  await page.clock.runFor(340);
   for (const hp of ['89', '88']) {
-    await page.clock.runFor(500);
     assert.deepEqual(await rangerArmourPixel(page), base);
+    assert.equal(await healthPulse(health), 0);
     await page.clock.runFor(500);
     assert.equal(await health.getAttribute('value'), hp);
     assert((await rangerArmourPixel(page))[1] > base[1] + 40);
+    assert(await healthPulse(health) > .5);
+    await page.clock.runFor(500);
   }
 });
 
@@ -199,14 +212,20 @@ test('a boss hit flashes while the Flame Breath warning stays active', { timeout
 
   const arena = page.locator('#arena');
   const boss = page.locator('#beast');
+  const health = page.locator('#enemy');
   assert.equal(await arena.getAttribute('data-state'), 'danger');
-  assert(Number(await page.locator('#enemy').getAttribute('value')) < 100);
+  assert(Number(await health.getAttribute('value')) < 100);
+  assert(await healthPulse(health) > .5);
+  assert.equal(await healthPulse(page.locator('#player')), 0);
   const impact = await boss.evaluate(sprite => getComputedStyle(sprite).filter);
   assert.match(impact, /brightness\(2\)/);
   assert.equal((impact.match(/drop-shadow/g) ?? []).length, 2);
   await page.clock.runFor(200);
   assert.equal(await arena.getAttribute('data-state'), 'danger');
   assert.equal(await boss.getAttribute('data-impact'), null);
+  assert(await healthPulse(health) > 0);
+  await page.clock.runFor(100);
+  assert.equal(await healthPulse(health), 0);
 });
 
 test('training queues three real attacks and lets the chosen boss reach zero HP', { timeout: 30000 }, async t => {

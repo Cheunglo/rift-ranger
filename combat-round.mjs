@@ -45,6 +45,7 @@ export function createCombatRound({ mode, session, mobile: mobileMode, fight, no
     fight, training,
     mode, mobile: mobileMode, lessonIndex: learning ? 0 : null, startedAt: now,
     hp: { ...maxHp },
+    hpLossAt: {},
     maxHp,
     cameraBonusEligible: mode === 'camera' && !learning && !training,
     powerCharges: 0, blockBonusUntil: 0, nextPower: now,
@@ -65,11 +66,13 @@ export function createCombatRound({ mode, session, mobile: mobileMode, fight, no
 
   // Health, resources, and strike resolution
 
-  /** Clamp combat HP and update the corresponding HUD meter. */
-  function setHealth(fighter, hp) {
+  /** Clamp combat HP and record timed HP losses for damage feedback. */
+  function setHealth(fighter, hp, now) {
     const maxHp = round.maxHp[fighter];
-    round.hp[fighter] = Math.max(0, Math.min(hp, maxHp));
-    feedback.health(fighter, round.hp[fighter], maxHp);
+    const nextHp = Math.max(0, Math.min(hp, maxHp));
+    if (now !== undefined && nextHp < round.hp[fighter]) round.hpLossAt[fighter] = now;
+    round.hp[fighter] = nextHp;
+    feedback.health(fighter, nextHp, maxHp);
   }
 
   /** Resolve lock-aware damage, trigger the boss impact cue, and postpone recovery. */
@@ -81,7 +84,7 @@ export function createCombatRound({ mode, session, mobile: mobileMode, fight, no
     const impact = hit.dealt || hit.credited;
     if (impact) round.bossImpactUntil = now + bossImpactDuration;
     if (impact && !practice) {
-      if (hit.dealt) setHealth('enemy', hit.hp);
+      if (hit.dealt) setHealth('enemy', hit.hp, now);
       round.nextHeal = now + battleTiming.healQuietTime + healInterval();
       feedback.locks(round.locks);
     }
@@ -202,8 +205,7 @@ export function createCombatRound({ mode, session, mobile: mobileMode, fight, no
   function hurtPlayer(amount, now) {
     const damage = Math.min(round.hp.player, amount);
     round.damageTaken += damage;
-    if (damage > 0) round.damagePulseAt = now;
-    setHealth('player', round.hp.player - damage);
+    setHealth('player', round.hp.player - damage, now);
     if (round.hp.player === 0) round.finished = { won: false, until: now + 400 };
     return damage;
   }

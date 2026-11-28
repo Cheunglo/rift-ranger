@@ -41,6 +41,10 @@ progress::-moz-progress-bar { background: var(--acid); }
 #enemy { accent-color: #ff849e; }
 #enemy::-webkit-progress-value { background: #ff849e; }
 #enemy::-moz-progress-bar { background: #ff849e; }
+:is(#player, #enemy) {
+  box-shadow: 0 0 0 1px rgb(255 236 211 / var(--hp-pulse, 0)),
+              0 0 12px rgb(255 151 112 / var(--hp-pulse, 0));
+}
 .enemy-meter { position: relative; }
 .lock-marker {
   position: absolute;

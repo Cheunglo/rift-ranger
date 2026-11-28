@@ -84,6 +84,13 @@ export function renderHealth(fighter, hp, maxHp) {
   byId(bar.id + '-hp').textContent = hp + ' / ' + maxHp + ' HP';
 }
 
+/** Fade the damage glow around the selected fighter's HP meter. */
+export function renderHealthPulse(fighter, strength) {
+  const { style } = healthBars[fighter];
+  if (strength > 0) style.setProperty('--hp-pulse', String(strength));
+  else if (style.getPropertyValue('--hp-pulse')) style.removeProperty('--hp-pulse');
+}
+
 /** Reset health and Aura and rebuild exactly the lock markers for this session. */
 export function resetHud(maxHp, gateHP = baseLockThresholds) {
   renderHealth('player', maxHp.player, maxHp.player);

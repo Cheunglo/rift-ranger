@@ -1,16 +1,21 @@
 // Translates round state and feedback into DOM and canvas updates.
 import {
   arena, burnStatus, byId, hideOverlay, lockMarkers, lockStatus, mobileControls, powerStock,
-  renderAura, renderBossLabel, renderBossLocks, renderBossName, renderHealth, renderPose,
+  renderAura, renderBossLabel, renderBossLocks, renderBossName, renderHealth, renderHealthPulse, renderPose,
   renderPowerStock, resetHud, setBattleHudVisible, setMobileHud, shakenStatus, showBattleWarning,
-} from './battle-hud.mjs?v=64';
+} from './battle-hud.mjs?v=79';
 import { attackTell } from './boss-attacks.mjs?v=74';
 import { paintBoss } from './boss-bodies.mjs?v=70';
 import { combatArt } from './combat-art.mjs?v=77';
 import { createRangerColorPicker } from './ranger-colors.mjs?v=77';
 import { lessons } from './tutorial.mjs?v=76';
 
-const damagePulseDuration = 180;
+const damagePulseDuration = 300;
+
+/** Read the remaining strength of a damage pulse on the round clock. */
+function damagePulseAt(now, lossAt) {
+  return lossAt === undefined ? 0 : Math.max(0, 1 - (now - lossAt) / damagePulseDuration);
+}
 
 const trackingHints = {
   framing: 'Move back so the camera can see your shoulders.',
@@ -98,6 +103,8 @@ export function createBattleView(cameraSession, cameraBonusPercent) {
     burnStatus.hidden = shakenStatus.hidden = powerStock.hidden = true;
     cameraBonusStatus.hidden = true;
     bossCanvas.removeAttribute('data-impact');
+    renderHealthPulse('player', 0);
+    renderHealthPulse('enemy', 0);
     visuals.clear();
     setBattleHudVisible(false);
     tutorialPanel.hidden = true;
@@ -162,8 +169,9 @@ export function createBattleView(cameraSession, cameraBonusPercent) {
     const bothArms = attack === 'power' || attack === 'heal';
     const beamStrength = now < round.beamFlash?.until ? round.beamFlash.strength : 0;
     const windUp = combat.windUpForDraw();
-    const damagePulse = round.damagePulseAt === undefined ? 0 :
-      Math.max(0, 1 - (now - round.damagePulseAt) / damagePulseDuration);
+    const damagePulse = damagePulseAt(now, round.hpLossAt.player);
+    renderHealthPulse('player', damagePulse);
+    renderHealthPulse('enemy', damagePulseAt(now, round.hpLossAt.enemy));
     bossCanvas.toggleAttribute('data-impact', now < round.bossImpactUntil);
     visuals.render(now, {
       left: Boolean(tracked?.left || guard || bothArms || windUp.left),
