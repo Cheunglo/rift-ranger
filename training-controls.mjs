@@ -1,10 +1,12 @@
-import { trainingMoves } from './boss-attacks.mjs?v=74';
+import { trainingMoves } from './boss-attacks.mjs?v=96';
 
 const queueLimit = 3;
 
 /** Own the editable move queue and pass an independent snapshot to the round. */
 export function createTrainingControls(onRun) {
   const panel = document.getElementById('training-controls');
+  const arena = document.getElementById('arena');
+  const touchControls = document.getElementById('mobile-controls');
   const move = document.getElementById('training-move');
   const add = document.getElementById('training-add-move');
   const run = document.getElementById('training-run-queue');
@@ -13,15 +15,24 @@ export function createTrainingControls(onRun) {
   const names = new Map(trainingMoves.map(({ id, name }) => [id, name]));
   const queue = [];
   let running = false;
+  let compact = false;
 
-  for (const [id, name] of names) move.add(new Option(name, id));
+  for (const [slot, label] of [['regular', 'Regular'], ['special', 'Special'], ['status', 'Status']]) {
+    const group = document.createElement('optgroup');
+    group.label = label;
+    for (const entry of trainingMoves) {
+      if (entry.slot === slot) group.append(new Option(entry.name, entry.id));
+    }
+    move.append(group);
+  }
 
   /** Disable queue edits during playback and reflect the queue limit. */
   function updateButtons() {
     move.disabled = add.disabled = running || queue.length >= queueLimit;
     run.disabled = running || queue.length === 0;
     for (const button of list.querySelectorAll('button')) button.disabled = running;
-    status.textContent = running ? 'Running queue…' : queue.length + ' / ' + queueLimit + ' moves';
+    status.textContent = running ? (compact ? 'Running…' : 'Running queue…') :
+      queue.length + ' / ' + queueLimit + (compact ? '' : ' moves');
   }
 
   /** Rebuild the ordered list with a remove control for each queued move. */
@@ -32,7 +43,13 @@ export function createTrainingControls(onRun) {
       const remove = document.createElement('button');
       remove.type = 'button';
       remove.className = 'secondary';
-      remove.textContent = (index + 1) + '. ' + name + ' ×';
+      const title = document.createElement('span');
+      title.textContent = (index + 1) + '. ' + name;
+      const symbol = document.createElement('span');
+      symbol.textContent = '×';
+      symbol.setAttribute('aria-hidden', 'true');
+      remove.title = name;
+      remove.append(title, ' ', symbol);
       remove.setAttribute('aria-label', 'Remove move ' + (index + 1) + ', ' + name);
       remove.addEventListener('click', () => {
         queue.splice(index, 1);
@@ -57,11 +74,18 @@ export function createTrainingControls(onRun) {
   renderQueue();
 
   return {
-    /** Set panel visibility and return its buttons to the idle state. */
-    show(visible) {
+    /** Place the compact keyboard row above the arena or restore the touch layout. */
+    show(visible, keyboard = false) {
+      compact = visible && keyboard;
       panel.hidden = !visible;
+      panel.toggleAttribute('data-compact', compact);
+      if (compact) arena.before(panel);
+      else touchControls.after(panel);
+      add.textContent = compact ? 'Add' : 'Add move';
+      run.textContent = compact ? 'Start' : 'Run queue';
       running = false;
       updateButtons();
+      if (compact) panel.scrollIntoView({ block: 'start' });
     },
     /** Refresh controls only when playback starts or ends. */
     setRunning(active) {

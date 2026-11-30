@@ -1,4 +1,6 @@
-import { bossEffectDurations, createBossEffects } from './boss-effects.mjs?v=76';
+import { createPracticeCues } from './practice-cues.mjs?v=96';
+import { createPracticeEffects, poisonCoatDuration, poisonShieldDuration } from './practice-effects.mjs?v=96';
+import { bossEffectDurations, createBossEffects } from './boss-effects.mjs?v=89';
 
 // Canvas coordinates are CSS pixels. The boss anchors follow its existing sprite.
 /** Create the arena renderer and its per-round animation state. */
@@ -9,7 +11,7 @@ export function combatArt(canvas, beast, reducedMotion) {
   let rightLift = 0;
   let kneel = 0;
   let previousTime;
-  const duration = { basic: 480, power: 780, heal: 850, ...bossEffectDurations };
+  const duration = { basic: 480, power: 780, heal: 850, practice: 540, ...bossEffectDurations };
   const auraColors = ['#b7adc8', '#68dfff', '#ce8cff', '#ffe477'];
   const eyeColors = { green: '#69ff77', yellow: '#ffe663', red: '#ff243c' };
   /** Interpolate between two coordinates or pose values. */
@@ -35,7 +37,82 @@ export function combatArt(canvas, beast, reducedMotion) {
     ctx.stroke();
   }
 
-  const bossEffects = createBossEffects(ctx, reducedMotion, { line, polygon, mix });
+  const primitives = { line, polygon, mix, energySlash };
+  const bossEffects = createBossEffects(ctx, reducedMotion, primitives);
+  const cues = createPracticeCues(ctx, reducedMotion, primitives);
+  const practiceEffects = createPracticeEffects(ctx, reducedMotion, primitives, cues);
+  const silver = document.createElement('canvas');
+  const redRim = document.createElement('canvas');
+  let coatingReady = false;
+
+  /** Create a reusable white mask which follows the painted body's silhouette. */
+  function prepareCoating() {
+    for (const [canvas, color] of [[silver, '#d6f4ff'], [redRim, '#ff435d']]) {
+      canvas.width = beast.width;
+      canvas.height = beast.height;
+      const mask = canvas.getContext('2d');
+      mask.drawImage(beast, 0, 0);
+      mask.globalCompositeOperation = 'source-in';
+      mask.fillStyle = color;
+      mask.fillRect(0, 0, canvas.width, canvas.height);
+    }
+    coatingReady = true;
+  }
+
+  /** Paint the original sprite with its own silhouette and Reflect coating. */
+  function paintTrainingBoss(scene, cue) {
+    const { x, y, width, height } = scene.sprite;
+    ctx.save();
+    ctx.imageSmoothingEnabled = false;
+    if (beast.hasAttribute('data-impact')) ctx.filter = 'brightness(1.7)';
+    ctx.drawImage(beast, x, y, width, height);
+    ctx.filter = 'none';
+    if (cue?.kind === 'reflect') {
+      const active = cue.phase === 'active';
+      const coverage = active ? 1 : cue.phase === 'drain' ? Math.max(0, 1 - cue.progress * 530 / 300) : cue.progress;
+      if (coverage) {
+        if (!coatingReady) prepareCoating();
+        if (active) {
+          const rim = cue.piercing ? redRim : silver;
+          const thickness = cue.piercing ? 4 : 2;
+          for (const [dx, dy] of [[-1,0],[1,0],[0,-1],[0,1]]) {
+            ctx.drawImage(rim, x + dx * thickness, y + dy * thickness, width, height);
+          }
+          ctx.drawImage(beast, x, y, width, height);
+        }
+        ctx.beginPath();
+        ctx.rect(x-1, y+height*(1-coverage), width+2, height*coverage);
+        ctx.clip();
+        ctx.globalAlpha = .60;
+        ctx.drawImage(silver, x, y, width, height);
+        if (!active) {
+          ctx.beginPath();
+          ctx.rect(x, y + height * (1 - coverage), width, 6);
+          ctx.clip();
+          ctx.globalAlpha = .45;
+          ctx.drawImage(silver, x, y, width, height);
+        }
+      }
+    }
+    ctx.restore();
+  }
+
+  /** Rotate the artwork around both fighters, scaling sideways scenes to fit. */
+  function rotateFight(scene, degrees) {
+    if (degrees % 360 === 0) return;
+    const angle = degrees * Math.PI / 180;
+    const cx = scene.x;
+    const cy = (scene.sprite.y - 16 + scene.floor) / 2;
+    const w = Math.max(scene.sprite.width + 56, scene.boss.width * 1.65, 125);
+    const h = scene.floor - scene.sprite.y + 56;
+    const dx = Math.abs(Math.cos(angle));
+    const dy = Math.abs(Math.sin(angle));
+    const scale = Math.min(1, (scene.width - 18) / (w*dx+h*dy), (scene.height - 16) / (w*dy+h*dx));
+    ctx.translate(cx, scene.height * .5);
+    ctx.rotate(angle);
+    ctx.scale(scale, scale);
+    ctx.translate(-cx, -cy);
+  }
 
   /** Compute shoulder, elbow, and hand coordinates for an arm lift. */
   function arm(side, lift) {
@@ -54,7 +131,7 @@ export function combatArt(canvas, beast, reducedMotion) {
   }
 
   /** Draw the selected armour, Aura, and pose including a right-knee kneel. */
-  function ranger(scene, aura, auraStage, suit, damagePulse, beamWindUp) {
+  function ranger(scene, aura, auraStage, suit, damagePulse, beamWindUp, pose) {
     // Leave the Aura, trim, and outline at their own colours.
     const tint = damagePulse * .78;
     const plate = pulseTint(suit.plate, suit.pulse, tint);
@@ -70,6 +147,11 @@ export function combatArt(canvas, beast, reducedMotion) {
     ctx.beginPath();
     ctx.ellipse(0, -2, 36, 8, 0, 0, Math.PI * 2);
     ctx.fill();
+    ctx.translate(0, -pose.lift);
+    if (pose.fall > 0) {
+      ctx.translate(-23 * pose.fall, -1);
+      ctx.rotate(-pose.fall * Math.PI * .46);
+    }
     if (aura > .01) {
       const color = auraColors[auraStage];
       const glow = ctx.createRadialGradient(0, -48 + 21 * kneel, 17, 0, -48 + 21 * kneel, 43 + aura * 35);
@@ -86,7 +168,7 @@ export function combatArt(canvas, beast, reducedMotion) {
     }
     if (kneel > .01) {
       // Rear view: the right knee touches the floor while the left foot stays planted.
-      const leftLeg = [[-10, -32 + 22 * kneel], [-22, -18], [-24, -3]];
+      const leftLeg = [[-10, -32 + 22 * kneel], [-22, mix(-18,-4,pose.bothKnees)], [-24, -3]];
       const rightLeg = [[10, -32 + 22 * kneel], [mix(18, 13, kneel), mix(-18, -4, kneel)], [29, -3]];
       for (const joints of [leftLeg, rightLeg]) {
         line(joints, '#171326', 14);
@@ -118,6 +200,8 @@ export function combatArt(canvas, beast, reducedMotion) {
     polygon('#171326', [[-17,-86],[-11,-94],[11,-94],[17,-86],[16,-74],[10,-68],[-10,-68],[-16,-74]]);
     polygon(helmet, [[-13,-85],[-9,-90],[9,-90],[13,-85],[12,-76],[8,-72],[-8,-72],[-12,-76]]);
     polygon('#e8ff75', [[-2,-89],[2,-89],[2,-75],[-2,-75]]);
+    practiceEffects.drawMark(pose.marks);
+    practiceEffects.drawRangerStatus(pose);
     if (beamWindUp) {
       line([[-10, -55], [10, -55]], '#fff5dd', 2);
       line([[0, -64], [0, -46]], '#fff5dd', 2);
@@ -127,10 +211,7 @@ export function combatArt(canvas, beast, reducedMotion) {
 
   /** Outline the guard and show spreading cracks as its hold runs out. */
   function shield(box, remaining = 1) {
-    const x = box.x - 6;
-    const y = box.y - 4;
-    const width = box.width + 12;
-    const height = box.height + 4;
+    const { x, y, width, height } = box;
     ctx.fillStyle = '#75edff25';
     ctx.fillRect(x, y, width, height);
     ctx.strokeStyle = '#8cefffde';
@@ -154,19 +235,24 @@ export function combatArt(canvas, beast, reducedMotion) {
     }
   }
 
+  /** Draw the two-layer energy crescent shared by Ranger and boss slashes. */
+  function energySlash(x, y, scale, angle = -.55, mirrored = false) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(angle);
+    ctx.scale(mirrored ? -scale : scale, scale);
+    polygon('#a5ecff70', [[-68,21],[-24,-15],[36,-25],[68,-14],[17,-8],[-23,10],[-49,28]]);
+    polygon('#e2fbff', [[-51,18],[-12,-13],[43,-22],[66,-14],[21,-9],[-13,5]]);
+    ctx.restore();
+  }
+
   /** Draw the Ranger's slash from the raised hand toward the boss anchor. */
   function slash(scene, elapsed) {
     const amount = reducedMotion.matches ? .65 : Math.min(1, elapsed / 350);
     const [handX, handY] = arm(1, rightLift)[2];
     const x = mix(scene.x + handX * scene.scale, scene.target.x, amount);
     const y = mix(scene.floor + handY * scene.scale, scene.target.y, amount);
-    ctx.save();
-    ctx.translate(x, y);
-    ctx.rotate(-.55);
-    ctx.scale(scene.scale, scene.scale);
-    polygon('#a5ecff70', [[-68,21],[-24,-15],[36,-25],[68,-14],[17,-8],[-23,10],[-49,28]]);
-    polygon('#e2fbff', [[-51,18],[-12,-13],[43,-22],[66,-14],[21,-9],[-13,5]]);
-    ctx.restore();
+    energySlash(x, y, scene.scale);
   }
 
   /** Draw the expanding Powerwave rings as they travel toward the boss. */
@@ -294,17 +380,24 @@ export function combatArt(canvas, beast, reducedMotion) {
   return {
     /** Record a timed combat effect on the round clock. */
     play(kind, now, strength) {
-      effects.push({ kind, now, strength });
+      const poison = kind === 'practice' && strength.kind === 'poison';
+      const coatsRanger = poison && strength.outcome === 'hit';
+      const shieldWeb = kind === 'practice' && strength.kind === 'web' && strength.outcome === 'block';
+      if (shieldWeb && effects.some(effect => effect.shieldWeb)) return;
+      const lifetime = shieldWeb ? Infinity : coatsRanger ? poisonCoatDuration :
+        poison ? poisonShieldDuration : duration[kind];
+      effects.push({ kind, now, strength, lifetime, coatsRanger, shieldWeb });
     },
     /** Clear queued animations and reset the pose for the next round. */
     clear() {
       ctx.clearRect(0, 0, canvas.width, canvas.height);
       effects.length = 0;
       previousTime = undefined;
+      coatingReady = false;
       leftLift = rightLift = kneel = 0;
     },
     /** Composite the arena effects and Ranger for one animation frame. */
-    render(now, { left, right, guard, guardRemaining, aura, auraStage = 0, suit, damagePulse = 0, flash, beamStrength, beamStage, beamWindUp, flame, inhale, shaken, burning, anchors }) {
+    render(now, { left, right, guard, guardRemaining, aura, auraStage = 0, suit, damagePulse = 0, flash, beamStrength, beamStage, beamWindUp, flame, inhale, shaken, burning, anchors, practice }) {
       // Draw at display pixel density while keeping layout and effect positions
       // in CSS pixels, including the boss anchors inside the scaled sprite.
       const rect = canvas.getBoundingClientRect();
@@ -326,17 +419,43 @@ export function combatArt(canvas, beast, reducedMotion) {
       /** Project a normalized boss anchor into the effects canvas. */
       const point = ([x, y]) => [spriteX + x * bounds.width, spriteY + y * bounds.height];
       const [targetX, targetY] = point(anchors.target);
+      const guardBox = { x: boss.x - 6, y: boss.y - 4, width: boss.width + 12, height: boss.height + 4 };
       const scene = {
-        width: rect.width, x: rect.width * .5, floor: rect.height * .95,
+        width: rect.width, height: rect.height, x: rect.width * .5, floor: rect.height * .95,
+        bossObscured: practice?.smoke === 4,
+        sprite: { x: spriteX, y: spriteY, width: bounds.width, height: bounds.height },
         scale: Math.min(1.3, rect.width / 500, rect.height / 420),
-        boss, eyes: anchors.eyes.map(point), mouth: point(anchors.mouth), target: { x: targetX, y: targetY },
+        boss, guardBox,
+        guardCenter: [guardBox.x + guardBox.width / 2, guardBox.y + guardBox.height / 2],
+        eyes: anchors.eyes.map(point), mouth: point(anchors.mouth), target: { x: targetX, y: targetY },
       };
       const delta = previousTime === undefined ? 16 : now - previousTime;
       previousTime = now;
       const settle = reducedMotion.matches ? 1 : 1 - Math.exp(-delta / 34);
-      leftLift = mix(leftLift, Number(left), settle);
-      rightLift = mix(rightLift, Number(right), settle);
-      kneel = mix(kneel, Number(shaken), settle);
+      const active = effects.filter(effect => now - effect.now < effect.lifetime && (!effect.shieldWeb || guard));
+      effects.splice(0, effects.length, ...active);
+      const struggle = active.findLast(effect => effect.kind === 'practice' && effect.strength.kind === 'web' &&
+        effect.strength.outcome === 'struggle' && now - effect.now < 275);
+      const tugProgress = struggle ? (now - struggle.now) / 275 : 0;
+      const tug = struggle ? (reducedMotion.matches ? .19 : .34 * Math.sin(Math.PI * tugProgress) ** .85) : 0;
+      const tugAction = struggle?.strength.detail?.action;
+      const cue = practice?.cue;
+      const heldMeteor = cue?.kind === 'meteor' && cue.phase === 'held';
+      const pose = {
+        marks: practice?.marks, confusion: practice?.confusion ? now : 0, restraint: practice?.restraint,
+        lift: practice?.restraint?.kind === 'grab' ? 26 : 0,
+        tugLeft: tugAction !== 'basic' ? tug : 0, tugRight: tugAction !== 'guard' ? tug : 0,
+        bothKnees: heldMeteor && cue.progress >= .75 ? 1 : 0,
+        fall: practice?.fall ? Math.max(0, 1 - (now - practice.fall.now) / 500) : 0,
+      };
+      leftLift = mix(leftLift, Math.max(pose.tugLeft, Number(!pose.restraint && (left || heldMeteor))), settle);
+      rightLift = mix(rightLift, Math.max(pose.tugRight, Number(!pose.restraint && (right || heldMeteor))), settle);
+      kneel = mix(kneel, Number(shaken || (heldMeteor && cue.progress >= .32)), settle);
+      ctx.save();
+      if (practice) {
+        rotateFight(scene, practice.rotation);
+        paintTrainingBoss(scene, cue);
+      }
       const eyeColor = eyeColors[flash];
       if (eyeColor) {
         for (const [x, y] of scene.eyes) {
@@ -348,26 +467,42 @@ export function combatArt(canvas, beast, reducedMotion) {
         ctx.shadowBlur = 0;
       }
       // Shield, beam and projectiles sit behind the foreground ranger.
-      const active = effects.filter(effect => now - effect.now < duration[effect.kind]);
-      effects.splice(0, effects.length, ...active);
-      if (guard) shield(boss, guardRemaining);
+      const releasedCue = cue?.phase === 'flight' || cue?.phase === 'approach' || cue?.phase === 'catch';
+      if (!practice || practice.smoke < 4) {
+        if (flame) bossEffects.fireball(scene, flame);
+        if (inhale !== null) bossEffects.inhaleAir(scene, inhale);
+        if (cue?.phase !== 'held' && !releasedCue) cues.drawTell(scene, cue, now);
+      }
+      if (practice?.smoke) cues.smoke(scene, practice.smoke, now);
+      if (releasedCue) cues.drawTell(scene, cue, now);
+      if (guard) shield(scene.guardBox, guardRemaining);
       else if (!active.some(effect => effect.kind === 'guard-fatigue') &&
-          active.some(effect => (effect.kind === 'laser' || effect.kind === 'flame') && effect.strength)) shield(boss);
-      if (flame) bossEffects.fireball(scene, flame);
-      if (inhale !== null) bossEffects.inhaleAir(scene, inhale);
+          active.some(effect => (effect.kind === 'laser' || effect.kind === 'flame') && effect.strength)) shield(scene.guardBox);
       if (beamStrength > 0) beam(scene, beamStrength, beamStage);
       for (const effect of active) {
-        if (guard && effect.kind === 'guard-fatigue') continue;
+        if (effect.coatsRanger || (guard && effect.kind === 'guard-fatigue')) continue;
         const elapsed = now - effect.now;
-        ctx.globalAlpha = Math.min(1, (duration[effect.kind] - elapsed) / 130);
+        ctx.globalAlpha = Math.min(1, (effect.lifetime - elapsed) / 130);
         if (effect.kind === 'basic') slash(scene, elapsed);
         else if (effect.kind === 'power') ripples(scene, elapsed);
         else if (effect.kind === 'heal') heal(scene, elapsed);
+        else if (effect.kind === 'practice') practiceEffects.drawImpact(scene, elapsed, effect.strength);
         else bossEffects.drawEffect(scene, elapsed, effect);
       }
       ctx.globalAlpha = 1;
       if (burning) burningRanger(scene, now);
-      ranger(scene, aura, auraStage, suit, damagePulse, beamWindUp);
+      ranger(scene, aura, auraStage, suit, damagePulse, beamWindUp, pose);
+      if (cue?.phase === 'held') cues.drawTell(scene, cue, now);
+      const coating = active.findLast(effect => effect.coatsRanger);
+      if (coating) {
+        const elapsed = now - coating.now;
+        ctx.globalAlpha = Math.min(1, (coating.lifetime - elapsed) / 160);
+        practiceEffects.poisonCoat(scene, elapsed, kneel, pose.lift);
+        ctx.globalAlpha = 1;
+      } else if (practice?.poison) {
+        practiceEffects.poison(scene, practice.poison, now, kneel);
+      }
+      ctx.restore();
     },
   };
 }

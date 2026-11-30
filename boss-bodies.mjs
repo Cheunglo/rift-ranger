@@ -1,7 +1,7 @@
 import { paintBeast, riftbeastAnchors } from './beast.mjs?v=58';
 import {
   paintBeetle, paintRaccoon, paintHuman, paintOwl, paintSerpent, paintSlime, paintTree, paintWhale,
-} from './boss-body-art.mjs?v=70';
+} from './boss-body-art.mjs?v=82';
 
 // Bodies describe where existing effects originate. Keep these on the same
 // pixels as the eyes and mouth when editing a sprite.

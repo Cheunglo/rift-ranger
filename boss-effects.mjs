@@ -51,9 +51,8 @@ export function createBossEffects(ctx, reducedMotion, { line, polygon, mix }) {
 
   /** Draw a paired eye shot ending at the shield or Ranger. */
   function lasers(scene, blocked) {
-    const endY = blocked ? scene.boss.y + scene.boss.height : scene.floor - 62 * scene.scale;
     scene.eyes.forEach(([x, y], i) => {
-      const endX = scene.x + (i ? 1 : -1) * (blocked ? scene.boss.width * .20 : 8);
+      const [endX, endY] = blocked ? scene.guardCenter : [scene.x + (i ? 8 : -8), scene.floor - 62 * scene.scale];
       line([[x, y], [endX, endY]], '#ff204e8e', 14);
       line([[x, y], [endX, endY]], '#ff3559', 7);
       line([[x, y], [endX, endY]], '#fff0eb', 2);
@@ -76,17 +75,15 @@ export function createBossEffects(ctx, reducedMotion, { line, polygon, mix }) {
     ctx.fill();
   }
 
-  /** Scatter fragments from the lower edge of the shield. */
+  /** Scatter shield fragments outward from the center of the impact. */
   function shatteredShield(scene, elapsed) {
     const progress = reducedMotion.matches ? .35 : elapsed / shieldShatterDuration;
-    const { x, y, width, height } = scene.boss;
-    const center = x + width / 2;
-    const impactY = y + height * .82;
-    // Fragments scatter from the lower edge where the eye lasers hit the shield.
+    const { width, height } = scene.guardBox;
+    const [center, impactY] = scene.guardCenter;
     for (let i = 0; i < 12; i++) {
       const offset = (i % 6 - 2.5) / 2.5;
       const shardX = center + offset * width * (.32 + progress * .42);
-      const shardY = impactY - (i % 2) * height * .34 + progress * (i * 11 % 60 - 18);
+      const shardY = impactY + (i % 2 ? -1 : 1) * height * (.06 + progress * .24) + progress * (i * 11 % 60 - 18);
       const size = (5 + i % 4 * 2) * scene.scale;
       polygon(i % 2 ? '#89ebff' : '#defaff', [[shardX - size,shardY - size],
         [shardX + size,shardY - size * .4],[shardX - size * .3,shardY + size * 1.5]]);
@@ -96,13 +93,17 @@ export function createBossEffects(ctx, reducedMotion, { line, polygon, mix }) {
   /** Fan out a flame jet from the mouth to the shield or Ranger. */
   function flamethrower(scene, elapsed, blocked) {
     const [x, y] = scene.mouth;
-    const endY = blocked ? scene.boss.y + scene.boss.height : scene.floor - 30 * scene.scale;
+    const [endX, endY] = blocked ? scene.guardCenter : [scene.x, scene.floor - 30 * scene.scale];
+    const dx = endX - x;
+    const dy = endY - y;
     const still = reducedMotion.matches;
     const reach = still ? 1 : Math.min(1, elapsed / 130);
-    const length = Math.max(12, endY - y) * reach;
+    const distance = Math.hypot(dx, dy);
+    const length = distance * reach;
     ctx.save();
     ctx.translate(x, y);
-    ctx.scale(scene.scale, 1);
+    ctx.rotate(Math.atan2(-dx, dy));
+    ctx.scale(scene.scale * Math.min(1, Math.max(.50, distance / (72 * scene.scale))), 1);
     // The jet fans out from the mouth. Its bright center stays attached to the sprite.
     for (const side of [-1, 1]) {
       const sway = still ? 0 : Math.sin(elapsed / 42 + side) * 9;

@@ -1,10 +1,10 @@
 // Owns the start menu, session selection, and the result overlay.
 import { byId, showBattleResult, showOverlay } from './battle-hud.mjs?v=79';
-import { bossBodies } from './boss-bodies.mjs?v=70';
+import { bossBodies } from './boss-bodies.mjs?v=82';
 import { bossProfiles } from './boss-profiles.mjs?v=64';
 import { defaultStatus } from './camera-session.mjs?v=73';
-import { chooseFight, showFightId, showFightOptions } from './fight-picker.mjs?v=74';
-import { createTrainingControls } from './training-controls.mjs?v=74';
+import { chooseFight, showFightId, showFightOptions } from './fight-picker.mjs?v=96';
+import { createTrainingControls } from './training-controls.mjs?v=96';
 
 /** Bind the menu to the session actions it can request. */
 export function createGameMenu({ defaultFight, cameraBonusPercent, startCamera, startRound, stopCamera, onExit, onTrainingQueue }) {
@@ -91,7 +91,7 @@ export function createGameMenu({ defaultFight, cameraBonusPercent, startCamera, 
   /** Show controls that apply while playing the active round. */
   function showRound(round) {
     showFightId(round.lessonIndex === null && !round.training ? round.fight.id : '');
-    trainingControls.show(round.training);
+    trainingControls.show(round.training, round.mode === 'keyboard' && !round.mobile);
     exit.hidden = false;
   }
 
@@ -154,10 +154,7 @@ export function createGameMenu({ defaultFight, cameraBonusPercent, startCamera, 
     const fight = fightForSession();
     if (fight) startCamera({ mode: 'camera', session, mobile: false, fight });
   });
-  // Some touch devices report a fine primary pointer when a mouse is attached.
-  keyboard.addEventListener('click', () => startManual(
-    navigator.maxTouchPoints > 0 || matchMedia('(any-pointer: coarse), (max-width: 820px)').matches,
-  ));
+  keyboard.addEventListener('click', () => startManual(false));
   mobile.addEventListener('click', () => startManual(true));
   exit.addEventListener('click', onExit);
   window.addEventListener('pagehide', () => {

@@ -228,6 +228,65 @@ test('a boss hit flashes while the Flame Breath warning stays active', { timeout
   assert.equal(await healthPulse(health), 0);
 });
 
+test('keyboard training keeps the queue row and fight visible together', { timeout: 25000 }, async t => {
+  const page = await openGame(t, { viewport: { width: 1024, height: 600 } });
+  await page.clock.install();
+  await page.locator('#training').click();
+  await page.locator('#keyboard').click();
+
+  const picker = page.locator('#training-move');
+  const add = page.locator('#training-add-move');
+  const start = page.locator('#training-run-queue');
+  assert(await page.locator('#mobile-controls').isHidden());
+  assert.equal(await start.textContent(), 'Start');
+  const rowY = await page.evaluate(() => window.scrollY);
+
+  for (const id of ['flame-combo', 'swap', 'rotation']) {
+    await picker.selectOption(id);
+    await add.click();
+  }
+  const layout = await page.locator('#training-controls').evaluate(panel => {
+    const [picker, firstMove, start] = ['#training-move', '#training-queue button', '#training-run-queue']
+      .map(selector => panel.querySelector(selector).getBoundingClientRect());
+    return {
+      centers: [picker, firstMove, start].map(rect => rect.top + rect.height / 2),
+      trainingTop: panel.getBoundingClientRect().top,
+      arenaBottom: document.querySelector('#arena').getBoundingClientRect().bottom,
+      viewport: window.innerHeight,
+    };
+  });
+  assert(Math.max(...layout.centers) - Math.min(...layout.centers) <= 3);
+  assert(layout.trainingTop >= 0);
+  assert(layout.arenaBottom <= layout.viewport);
+  assert.equal(await page.evaluate(() => window.scrollY), rowY);
+
+  const enemy = page.locator('#enemy');
+  await holdKey(page, 'k');
+  assert(Number(await enemy.getAttribute('value')) < 100);
+  assert(await start.isEnabled());
+  await start.press('Enter');
+  assert(await start.isDisabled());
+});
+
+test('the selected Training input controls touch buttons even on a narrow touch device', { timeout: 25000 }, async t => {
+  const page = await openGame(t, { viewport: { width: 390, height: 640 }, hasTouch: true });
+  await page.locator('#training').click();
+  await page.getByRole('button', { name: 'Train with keyboard' }).click();
+
+  const touchControls = page.locator('#mobile-controls');
+  const queue = page.locator('#training-controls');
+  assert(await touchControls.isHidden());
+  assert.equal(await touchControls.locator('button:visible').count(), 0);
+  assert.equal(await queue.getAttribute('data-compact'), '');
+  assert(await queue.locator('#training-run-queue').isVisible());
+
+  await page.locator('#exit').click();
+  await page.getByRole('button', { name: 'Train on mobile' }).click();
+  assert(await touchControls.isVisible());
+  assert.equal(await touchControls.locator('button:visible').count(), 5);
+  assert.equal(await queue.getAttribute('data-compact'), null);
+});
+
 test('training queues three real attacks and lets the chosen boss reach zero HP', { timeout: 30000 }, async t => {
   const page = await openGame(t, { viewport: { width: 390, height: 740 }, hasTouch: true });
   await page.clock.install();

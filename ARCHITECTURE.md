@@ -64,7 +64,7 @@ The round and its animations use the browser's monotonic clock. Move tells have 
 | --- | --- | --- |
 | Battle | The scheduler rotates the moves from the configured fight. | Body stats, passive recovery, and the fight's ordered locks apply. |
 | Tutorial | The active lesson controls the next attack and which Ranger actions it accepts. | The lesson controls whether damage or a lock applies. |
-| Training | The player queues up to three moves. The round runs a snapshot in order, using the same tells and strike resolvers as battle. | Both fighters take real damage. The boss has no passive recovery or locks, and the run ends when either fighter reaches zero HP. |
+| Training | The player queues up to three moves. The round runs a snapshot in order. Riftbeast moves share the Battle resolvers, and the additional Training moves use the phases and input rules in `practice-combat.mjs`. | Both fighters take real damage. The boss has no passive recovery or locks, and the run ends when either fighter reaches zero HP. |
 
 A fight ID stores the body, implemented moveset, and lock order. The parser validates the lock order against the chosen body's profile. Training keeps the editable queue in the panel and consumes its own snapshot so the same lineup can run again.
 
@@ -72,7 +72,8 @@ A fight ID stores the body, implemented moveset, and lock order. The parser vali
 
 | Change | Start here |
 | --- | --- |
-| New boss move | `boss-attacks.mjs` for the tell, timing, and outcome. Reuse an existing resolver in `combat-round.mjs` where its rules fit. Add canvas feedback in `boss-effects.mjs`. |
+| New Training move | `practice-moves.mjs` for its category and tell, `practice-combat.mjs` for timing and outcomes, and `practice-cues.mjs` / `practice-effects.mjs` for choreography. |
+| New Battle move | `boss-attacks.mjs` for the tell, timing, and outcome. Reuse an existing resolver in `combat-round.mjs` where its rules fit. Add canvas feedback in `boss-effects.mjs`. |
 | New boss body | `boss-bodies.mjs` for the roster entry, `boss-body-art.mjs` for its paint routine, and `boss-profiles.mjs` for its stats. Normalize effect anchors in the sprite's own coordinate system. |
 | New input or binding | `mobile-controls.mjs` for keyboard and touch, or `controls.mjs` for camera and microphone detection. Route the result through the existing round actions. |
 | Status display or layout | `battle-view.mjs` and `battle-hud.mjs` for presentation, and `style.css` for placement. Keep the rule that changes the status in the round. |

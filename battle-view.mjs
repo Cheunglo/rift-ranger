@@ -4,9 +4,9 @@ import {
   renderAura, renderBossLabel, renderBossLocks, renderBossName, renderHealth, renderHealthPulse, renderPose,
   renderPowerStock, resetHud, setBattleHudVisible, setMobileHud, shakenStatus, showBattleWarning,
 } from './battle-hud.mjs?v=79';
-import { attackTell } from './boss-attacks.mjs?v=74';
-import { paintBoss } from './boss-bodies.mjs?v=70';
-import { combatArt } from './combat-art.mjs?v=77';
+import { attackTell } from './boss-attacks.mjs?v=96';
+import { paintBoss } from './boss-bodies.mjs?v=82';
+import { combatArt } from './combat-art.mjs?v=96';
 import { createRangerColorPicker } from './ranger-colors.mjs?v=77';
 import { lessons } from './tutorial.mjs?v=76';
 
@@ -35,7 +35,10 @@ export function createBattleView(cameraSession, cameraBonusPercent) {
   const tutorialBadge = byId('tutorial-badge');
   const cameraBonusStatus = byId('camera-bonus-status');
   const bossCanvas = byId('beast');
-  const visuals = combatArt(byId('combat-fx'), bossCanvas, matchMedia('(prefers-reduced-motion: reduce)'));
+  const poisonStatus = byId('poison-status');
+  const landscape = arena.querySelector('.arena-landscape');
+  const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+  const visuals = combatArt(byId('combat-fx'), bossCanvas, reducedMotion);
   const rangerSuit = createRangerColorPicker(byId('ranger-color'), byId('ranger-color-swatch'));
   byId('camera-bonus-note').textContent =
     'Camera clears without keyboard combat earn a ' + cameraBonusPercent + '% Power Level bonus.';
@@ -74,6 +77,7 @@ export function createBattleView(cameraSession, cameraBonusPercent) {
     setMobileHud(mobile);
     document.body.classList.toggle('mobile-play', mobile);
     paintBoss(bossCanvas, fight.body);
+    bossCanvas.toggleAttribute('data-composited', training);
     renderBossName(fight.body.name);
     resetHud(round.maxHp, learning ? undefined : round.locks.map(lock => lock.hp));
     powerStock.hidden = false;
@@ -103,6 +107,9 @@ export function createBattleView(cameraSession, cameraBonusPercent) {
     burnStatus.hidden = shakenStatus.hidden = powerStock.hidden = true;
     cameraBonusStatus.hidden = true;
     bossCanvas.removeAttribute('data-impact');
+    bossCanvas.removeAttribute('data-composited');
+    landscape.style.removeProperty('--landscape-turn');
+    poisonStatus.hidden = true;
     renderHealthPulse('player', 0);
     renderHealthPulse('enemy', 0);
     visuals.clear();
@@ -162,23 +169,37 @@ export function createBattleView(cameraSession, cameraBonusPercent) {
   }
 
   /** Build renderer inputs from the current poses, charge, boss cues, and effects. */
-  function drawBattle(now, combat, { guard = false, guardRemaining = 1, flash = null, flame = null, inhale = null } = {}) {
+  function drawBattle(now, combat, { guard = false, guardRemaining = 1, flash = null, flame = null, inhale = null, practiceCue = null } = {}) {
     const round = combat.state;
-    const tracked = combat.cameraPoseAt(now);
+    const tracked = round.confusion || round.suppressedCameraInput ? null : combat.cameraPoseAt(now);
     const attack = now < round.attackPose?.until ? round.attackPose.move : null;
     const bothArms = attack === 'power' || attack === 'heal';
     const beamStrength = now < round.beamFlash?.until ? round.beamFlash.strength : 0;
     const windUp = combat.windUpForDraw();
+    const held = combat.heldPoseForDraw(now);
     const damagePulse = damagePulseAt(now, round.hpLossAt.player);
     renderHealthPulse('player', damagePulse);
     renderHealthPulse('enemy', damagePulseAt(now, round.hpLossAt.enemy));
     bossCanvas.toggleAttribute('data-impact', now < round.bossImpactUntil);
+    if (round.poison) {
+      const label = 'Poison · next tick −' + round.poison.damage + ' HP';
+      if (poisonStatus.textContent !== label) poisonStatus.textContent = label;
+    }
+    poisonStatus.hidden = !round.poison;
+    const rotation = reducedMotion.matches ? round.rotation : combat.rotationAt(now);
+    if (rotation % 360) landscape.style.setProperty('--landscape-turn', 'rotate(' + rotation + 'deg) scale(1.6)');
+    else landscape.style.removeProperty('--landscape-turn');
     visuals.render(now, {
-      left: Boolean(tracked?.left || guard || bothArms || windUp.left),
-      right: !round.shaken && Boolean(tracked?.right || attack === 'basic' || bothArms || windUp.right),
+      left: Boolean(tracked?.left || guard || bothArms || windUp.left || held.left),
+      right: !round.shaken && Boolean(tracked?.right || attack === 'basic' || bothArms || windUp.right || held.right),
       guard, guardRemaining, ...combat.auraForDraw(), flash, beamStrength, beamStage: round.beamFlash?.stage, flame, inhale, shaken: round.shaken,
-      suit: rangerSuit(), damagePulse, beamWindUp: windUp.beam,
+      suit: rangerSuit(), damagePulse, beamWindUp: windUp.beam || held.beam,
       burning: round.burnTickAt !== Infinity, anchors: round.fight.body.anchors,
+      practice: round.training ? {
+        cue: practiceCue, smoke: round.smoke, restraint: round.restraint, marks: round.marks,
+        poison: round.poison?.damage, confusion: Boolean(round.confusion), fall: round.playerFall,
+        rotation,
+      } : null,
     });
   }
 
@@ -205,16 +226,17 @@ export function createBattleView(cameraSession, cameraBonusPercent) {
     else if (cameraPose === 'basic') showPose(round.mode, 'basic', 'Right hand seen · hold briefly');
     else if (cameraPose === 'reset' && round.cameraMove.right) showPose(round.mode, 'basic', 'Lower right hand to slash again');
     else showPose(round.mode);
-    const { danger, flame, flash, inhale, warning } = attackTell(round, now, {
+    const { danger, flame, flash, inhale, warning, practice: practiceCue } = attackTell(round, now, {
       guardBroken,
       guardBreakDrill: lessons[round.lessonIndex]?.id === 'guard-break',
     });
     arena.dataset.state = danger ? 'danger' : 'ready';
-    renderBossLabel(warning?.label ?? 'Boss warning');
-    if (warning) showWarning(round, warning.message, true, warning.hint, warning.showGuardPose);
+    renderBossLabel(round.smoke === 4 ? 'Smokescreen' : warning?.label ?? 'Boss warning');
+    if (round.smoke === 4) showWarning(round, 'Slash to reveal the boss');
+    else if (warning) showWarning(round, warning.message, true, warning.hint, warning.showGuardPose);
     else if (now < round.strikeNoticeUntil) showWarning(round, round.strikeNotice);
     else showWarning(round, 'No attack incoming');
-    drawBattle(now, combat, { guard, guardRemaining, flash, flame, inhale });
+    drawBattle(now, combat, { guard, guardRemaining, flash, flame, inhale, practiceCue });
   }
 
   return { feedback, start, reset, showIdle, showResult, showCameraBonusLost, render, drawBattle };

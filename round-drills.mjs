@@ -1,7 +1,7 @@
 // Owns the scripted progression of tutorial and training rounds.
 import {
   clearScheduledStrike, hasScheduledStrike, scheduleTrainingStrike, scheduleTutorialFlame, warningDuration,
-} from './boss-attacks.mjs?v=74';
+} from './boss-attacks.mjs?v=96';
 import { lessons } from './tutorial.mjs?v=76';
 
 const trainingMoveGap = 900;

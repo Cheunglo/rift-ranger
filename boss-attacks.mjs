@@ -1,3 +1,4 @@
+import { practiceMoves } from './practice-moves.mjs?v=96';
 import { attackGapOffset, bossProfiles } from './boss-profiles.mjs?v=64';
 
 // Owns boss attack timing, tells, and charge changes. The round applies hits and effects.
@@ -65,7 +66,16 @@ const attacks = {
   },
 };
 
-export const trainingMoves = Object.entries(attacks).map(([id, { name }]) => ({ id, name }));
+const trainingGroups = {
+  regular: ['laser'],
+  special: ['flame', 'flame-combo'],
+  status: ['shout'],
+};
+
+export const trainingMoves = Object.entries(trainingGroups).flatMap(([slot, opening]) => [
+  ...opening,
+  ...Object.keys(practiceMoves).filter(id => practiceMoves[id].slot === slot),
+].map(id => ({ id, slot, name: (attacks[id] ?? practiceMoves[id])?.name ?? 'Flame Breath · Guard-break combo' })));
 
 /** Get the move definition for the current strike kind. */
 const currentAttack = round => attacks[round.strikeKind];
@@ -80,7 +90,7 @@ function flameDelay(pace) {
 }
 
 /** Read the current move's visible warning window in milliseconds. */
-export const warningDuration = round => currentAttack(round).warningDuration(round);
+export const warningDuration = round => practiceMoves[round.strikeKind]?.tell ?? currentAttack(round).warningDuration(round);
 /** Return the current move's hit rules for the round resolver. */
 export const strikeOutcome = round => currentAttack(round).hit;
 
@@ -153,14 +163,18 @@ export function clearScheduledStrike(round) {
   round.comboLaserAt = Infinity;
 }
 
-/** Start a manually queued move with its full tell and no optional combo. */
+/** Start a queued move with its full tell and a deterministic combo if selected. */
 export function scheduleTrainingStrike(round, kind, now) {
-  if (!round.training || hasScheduledStrike(round) || !Object.hasOwn(attacks, kind)) return;
-  round.strikeKind = kind;
-  // Show the entire tell and leave the flame's optional eye shot out of the drill.
+  if (!round.training || hasScheduledStrike(round)) return;
+  const combo = kind === 'flame-combo';
+  if (!combo && !Object.hasOwn(attacks, kind) && !Object.hasOwn(practiceMoves, kind)) return;
+  round.practicePhase = null;
+  round.strikeKind = combo ? 'flame' : kind;
+  // Show the entire tell and leave out random combo rolls.
   round.warningStart = 0;
   round.comboLaserAt = Infinity;
   round.strike = now + warningDuration(round);
+  if (combo) round.comboLaserAt = round.strike - comboLaserLeadTime;
 }
 
 /** Set up a repeatable flame drill with an optional guard-breaking eye shot. */
@@ -255,11 +269,19 @@ function readShoutTell(round, now, { danger, elapsed }) {
 
 /** Build a single frame of boss cues from the active move and strike deadline. */
 export function attackTell(round, now, options = {}) {
-  const duration = warningDuration(round);
+  const practice = practiceMoves[round.strikeKind];
+  const phase = round.practicePhase;
+  const duration = phase?.duration ?? warningDuration(round);
   const elapsed = duration - (round.strike - now);
   const timing = { danger: elapsed >= 0, duration, elapsed };
   return {
     danger: timing.danger, eyeWarning: false, flash: null, flame: null, inhale: null,
-    ...currentAttack(round).tell(round, now, timing, options),
+    ...(practice ? {
+      practice: timing.danger ? {
+        kind: round.strikeKind, phase: phase?.name ?? 'tell', progress: Math.min(1, elapsed / duration),
+        side: phase?.side, remaining: phase?.count ? 3 - phase.count : undefined, piercing: phase?.piercing,
+      } : null,
+      warning: timing.danger ? { label: practice.name, message: phase?.message ?? practice.hint, showGuardPose: false } : null,
+    } : currentAttack(round).tell(round, now, timing, options)),
   };
 }
