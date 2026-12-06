@@ -8,11 +8,11 @@ const idle = () => null;
 const media = { readPose: idle, readAudio: idle };
 
 /** Run combat on a deterministic frame clock with the real wind-ups. */
-function training() {
+function runCombat(session, id, mode) {
   let clock = 0;
   const impacts = [];
-  const fight = parseFightId('RR1-R-LFS-SPL');
-  const round = createCombatRound({ mode: 'keyboard', session: 'training', fight, now: clock }, {
+  const fight = parseFightId(id);
+  const round = createCombatRound({ mode, session, fight, now: clock }, {
     health: idle, aura: idle, stock: idle, locks: idle, pose: idle, shaken: idle, burning: idle,
     effect(kind, now, detail) { impacts.push({ kind, now, detail }); },
   });
@@ -62,6 +62,82 @@ function training() {
 
   return { ...round, isBusy: () => round.trainingBusy, advance, hold, start, stop, tap, queue, cue, impacts };
 }
+
+function training() {
+  return runCombat('training', 'RR1-R-LFS-SPL', 'keyboard');
+}
+
+test('a live loadout plays all beats of its attacks, inserts its Status, and resumes rotation', () => {
+  const round = runCombat('battle', 'RR1-R-RRK-SPL', 'camera');
+  assert.equal(round.state.strikeKind, 'rapid');
+  round.advance(7000);
+  assert.equal(round.state.strikeKind, 'rapid');
+  assert.equal(round.state.turnsSinceStatus, 0);
+  assert.equal(round.cue().phase, 'burst');
+  round.advance(580);
+  assert.equal(round.state.strikeKind, 'reflect');
+  assert.equal(round.state.turnsSinceStatus, 1);
+  round.advance(21_000);
+  assert.equal(round.state.marks, 1);
+  assert.equal(round.state.strikeKind, 'rapid');
+  assert.equal(round.state.practicePhase, null);
+  assert.equal(round.state.locks.length, 3);
+  assert.equal(round.state.damageTaken, 36);
+});
+
+test('live Health Swap waits for the final lock, keeps lock credits, and fires only once', () => {
+  const round = runCombat('battle', 'RR1-R-BHS-SPL', 'camera');
+  round.advance(7000);
+  assert.equal(round.state.strikeKind, 'slash');
+  const [first, second, final] = round.state.locks;
+  first.done = first.total;
+  second.done = second.total;
+  final.engaged = true;
+  final.done = 2;
+  round.state.hp.enemy = 10;
+  round.state.nextHeal = Infinity;
+  round.advance(6600);
+  assert.equal(round.state.strikeKind, 'swap');
+  round.advance(4200);
+  assert.equal(round.state.hp.enemy, 74);
+  assert.equal(round.state.hp.player, 10);
+  assert.equal(final.done, 2);
+  assert.equal(round.state.strike - 17_800, 5383);
+  round.state.hp.player = 100;
+  round.advance(5390);
+  assert.equal(round.state.strikeKind, 'shout');
+  round.advance(920);
+  assert.equal(round.state.strikeKind, 'slash');
+});
+
+test('a complete Cocoon reopens only the most recently cleared lock it reaches', () => {
+  const round = runCombat('battle', 'RR1-R-BCS-SPL', 'camera');
+  const [first, second, final] = round.state.locks;
+  Object.assign(first, { done: first.total, engaged: true, openedAt: 1000 });
+  Object.assign(second, { done: second.total, engaged: true, openedAt: 2000 });
+  final.done = 2;
+  round.state.hp.enemy = 15;
+  round.state.nextHeal = Infinity;
+  round.advance(11_040);
+  assert.equal(round.state.hp.enemy, 27);
+  assert.equal(second.done, second.total);
+  round.advance(1710);
+  assert.equal(round.state.hp.enemy, 43);
+  assert.equal(first.done, first.total);
+  assert.equal(second.done, 0);
+  assert.equal(final.done, 2);
+  assert.equal(round.state.powerCharges, 0);
+});
+
+test('gold Block against Needle banks a Powerwave for live locks without spending Aura', () => {
+  const round = runCombat('battle', 'RR1-R-NMK-PSL', 'camera');
+  round.hold('aura', 5700);
+  round.hold('guard', 1300);
+  assert.equal(round.state.hp.player, 100);
+  assert.equal(round.state.powerCharges, 1);
+  assert.equal(round.state.auraMs, 5600);
+  assert.equal(round.state.locks[0].move, 'power');
+});
 
 test('all 21 moves and the Flame combo complete a standalone practice queue', () => {
   assert.equal(trainingMoves.length, 22);

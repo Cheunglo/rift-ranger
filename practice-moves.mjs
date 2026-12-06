@@ -1,4 +1,4 @@
-// The additional moves are available in Training while their balance is reviewed.
+// These boss moves share their combat rules between battles and Training.
 export const breakableShotFlight = { flight: 1050, approach: 1150 };
 
 export const practiceMoves = {
@@ -12,10 +12,17 @@ export const practiceMoves = {
   meteor: { name: 'Meteor', slot: 'special', tell: 1650, hint: 'Hold Powerwave / Heal to catch. Then use Laser with Aura.', damage: 20 },
   cocoon: { name: 'Regen Cocoon', slot: 'special', tell: 550, hint: 'Break the shell with a Powerwave.' },
   reflect: { name: 'Reflect', slot: 'special', tell: 300, hint: 'Wait for the silver rim to disappear.' },
-  swap: { name: 'Health Swap', slot: 'special', tell: 2000, hint: 'Interrupt the heart with Laser.' },
+  swap: {
+    name: 'Health Swap', slot: 'special', tell: 2000, hint: 'Interrupt the heart with Laser.',
+    canSchedule: round => Boolean(round?.locks.at(-1)?.engaged && !round.healthSwapUsed &&
+      round.hp.player > round.hp.enemy && round.hp.enemy < round.maxHp.enemy),
+  },
   steal: { name: 'Aura Steal', slot: 'special', tell: 1150, hint: 'Block the suction.', damage: 8 },
   confusion: { name: 'Confusion', slot: 'status', tell: 1450, hint: 'Heal through the shuffled controls.' },
-  smoke: { name: 'Smokescreen', slot: 'status', tell: 1150, hint: 'Clear the smoke with four Slashes.' },
+  smoke: {
+    name: 'Smokescreen', slot: 'status', tell: 1150, hint: 'Clear the smoke with four Slashes.',
+    canSchedule: round => !round.smoke,
+  },
   web: { name: 'Web', slot: 'status', tell: 1200, hint: 'Block the web, or struggle to break its strands.' },
   poison: { name: 'Poison', slot: 'status', tell: 1400, hint: 'Block the goop. Heal to clear Poison.' },
   rotation: { name: 'Arena Rotation', slot: 'status', tell: 800, hint: 'Start Block to turn left or Slash to turn right.' },

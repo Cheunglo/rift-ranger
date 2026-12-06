@@ -40,22 +40,36 @@ Choose **Start Tutorial**, then start with camera or keyboard. Complete each pro
 
 ## Boss options and fight IDs
 
-Open **Boss options** to pick a body or roll one at random. The roster includes the Riftbeast, Barkjaw, Iron Beetle, The Duelist, Rift Raccoon, Coilfang, Rift Slime, Tidewhale, and Moon Owl. All nine use the same prototype moves, while their body stats change the fight. The effects attach to each body's own eyes and mouth.
+Open **Boss options** and choose **Random boss** to roll a body, one Regular move, one Special move, and one Status move. Every random loadout differs from the default trio of Eye Lasers, Flame Breath, and Shout. Picking a named body uses that default loadout. Flame Breath can include its guard-breaking eye shot when the boss also has Eye Lasers.
 
 Open **Training Mode** to choose a boss and train with camera, keyboard, or touch. In keyboard Training, choose a move from the row above the arena, select **Add** to queue it, and select **Start** to play the queue. Camera and mobile Training use **Add move** and **Run queue** below the arena. Each queue holds up to three moves. Tap a queued move to remove it, or run the same queue again to practice another response. The boss waits when the queue is inactive, keeps the damage it takes, and has no locks or passive healing. The session ends when either fighter reaches zero HP. The selector groups all 21 moves under Regular, Special, and Status. Choose **Flame Breath** for the standalone attack or **Flame Breath · Guard-break combo** to practice releasing and raising your shield again. To see Health Swap exchange different values, damage either fighter first.
 
 Set **Ranger colour** on the start screen. Your browser remembers the armour colour for the next session. Aura colours still show your current charge stage.
 
-Copy the **Fight ID** below the battle and send it to a friend. They can paste it under **Boss options** or open a URL such as `?boss=RR1-T-LFS-SPL`. Attack rolls still vary within the same configuration.
+To choose an exact fight, paste its **Fight ID** under **Boss options** before starting, or open a URL such as `?boss=RR1-T-AMP-SPL`. The ID below the battle records the boss body, moves, and lock order so you can replay or share it. The three move names appear beside the ID. Attack rolls still vary within the same configuration.
 
 | Piece | Meaning |
 | --- | --- |
 | `RR1` | Rift Ranger fight ID format, version 1. |
 | `T` | The body. The letters are `R` Riftbeast, `T` tree, `B` beetle, `H` human, `D` raccoon, `S` serpent, `G` slime, `W` whale, and `O` owl. |
-| `LFS` | Eye Lasers, Flame Breath, and Shout in the Regular, Special, and Status slots. |
+| `LFS` | One letter per move slot in Regular, Special, and Status order. `LFS` is the default. |
 | `SPL` | Slash, Powerwave, and Laser locks in order from highest HP to lowest. Iron Beetle adds its 65 HP lock at the front. Rift Slime skips the 20 HP lock. |
 
 The parser checks the body, move set, and lock count. Iron Beetle requires four letters, such as `RR1-B-LFS-PSPL`. Rift Slime requires two distinct letters, such as `RR1-G-LFS-PL`. Other bodies require three distinct letters. Iron Beetle’s three standard locks must also be distinct.
+
+For example, `RR1-T-AMP-SPL` selects Barkjaw with Aftershock, Meteor, and Poison.
+
+| Regular | Special | Status |
+| --- | --- | --- |
+| `L` Eye Lasers | `F` Flame Breath | `S` Shout |
+| `N` Needle | `G` Directional Grab | `C` Confusion |
+| `A` Aftershock | `M` Meteor | `M` Smokescreen |
+| `R` Rapid Fire | `C` Regen Cocoon | `W` Web |
+| `B` Basic Slash | `R` Reflect | `P` Poison |
+| `S` Breakable Shot | `H` Health Swap | `R` Arena Rotation |
+| `C` Counter Stance | `A` Aura Steal | `K` Marked |
+
+In a battle, Health Swap gets one attempt after you engage the final lock and only when the swap can benefit the boss. Completing or interrupting the attempt shortens the boss’s recovery gaps. Regen Cocoon can reopen one cleared lock if all three healing pulses finish. Use a banked Powerwave to break the shell before the last pulse.
 
 | Body | Starting balance |
 | --- | --- |
@@ -79,7 +93,7 @@ The [architecture guide](ARCHITECTURE.md) maps the modules and explains the roun
 - `game.mjs` connects events to the game modules and runs `tick()`. `game-menu.mjs` handles menus and `game-sessions.mjs` starts, finishes, and tears down rounds.
 - `combat-round.mjs` owns combat state and outcomes. `round-drills.mjs` runs the scripted tutorial and training sequences.
 - `boss-fights.mjs` encodes a fight configuration. `boss-bodies.mjs` defines the roster and effect attachment points. `boss-profiles.mjs` defines the stat tradeoffs. `boss-body-art.mjs` paints the modular sprites.
-- `boss-attacks.mjs` owns the Riftbeast’s move slots, attack timing, and flame charge rules. `boss-locks.mjs` owns the shuffled health gates.
+- `boss-attacks.mjs` owns boss rotation, attack timing, and flame charge rules. `boss-locks.mjs` owns the shuffled health gates.
 - `battle-view.mjs` presents combat state through the canvas and `battle-hud.mjs`.
 - `camera-session.mjs` handles permissions, starts and stops streams, and samples the camera and mic.
 - `mobile-controls.mjs` handles simultaneous touch and keyboard inputs, including cancellation and focus loss. Run its checks with `node --test tests/mobile-controls.test.mjs`.

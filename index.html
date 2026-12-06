@@ -6,8 +6,8 @@
   <meta name="theme-color" content="#101018">
   <meta name="description" content="A webcam-powered arcade boss fight.">
   <title>Rift Ranger</title>
-  <link rel="stylesheet" href="./style.css?v=85">
-  <script type="module" src="./game.mjs?v=96"></script>
+  <link rel="stylesheet" href="./style.css?v=86">
+  <script type="module" src="./game.mjs?v=99"></script>
 </head>
 <body>
   <main>
@@ -103,11 +103,11 @@
             <div class="fight-options-fields">
               <label>Boss
                 <select id="boss-choice">
-                  <option value="random">Random body</option>
+                  <option value="random">Random boss</option>
                 </select>
               </label>
               <label>Fight ID
-                <input id="fight-id-input" maxlength="24" placeholder="RR1-T-LFS-SPL" spellcheck="false" autocomplete="off" aria-describedby="fight-id-error">
+                <input id="fight-id-input" maxlength="24" placeholder="RR1-T-AMP-SPL" spellcheck="false" autocomplete="off" aria-describedby="fight-id-error">
               </label>
             </div>
             <p id="boss-profile"></p>
@@ -171,6 +171,11 @@
       <label for="current-fight-id">Fight ID</label>
       <input id="current-fight-id" readonly>
       <button id="copy-fight-id" class="secondary" type="button">Copy ID</button>
+      <dl id="fight-moveset" aria-label="Boss moveset">
+        <div><dt>Regular</dt><dd data-slot="regular"></dd></div>
+        <div><dt>Special</dt><dd data-slot="special"></dd></div>
+        <div><dt>Status</dt><dd data-slot="status"></dd></div>
+      </dl>
       <output id="fight-share-message" role="status"></output>
     </div>
     <p class="footer">Mic optional. <span id="camera-bonus-note">Keyboard controls work in either mode.</span></p>

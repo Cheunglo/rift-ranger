@@ -355,7 +355,9 @@ test('boss selection and a shared fight ID restore the body and first lock', { t
   const treeId = await page.locator('#current-fight-id').inputValue();
   const firstLock = await page.locator('#lock-remaining').textContent();
   assert.match(treeId, /^RR1-T-LFS-[SPL]{3}$/);
+  assert.deepEqual(await page.locator('#fight-moveset dd').allTextContents(), ['Eye Lasers', 'Flame Breath', 'Shout']);
   await page.locator('#exit').click();
+  assert(await page.locator('#fight-moveset').isHidden());
   await page.locator('#fight-id-input').fill('RR1-T-LFS-SSS');
   await page.locator('#mobile').click();
   assert(await page.locator('#overlay').isVisible());
@@ -376,12 +378,38 @@ test('boss selection and a shared fight ID restore the body and first lock', { t
 test('a link can prefill a fight ID', { timeout: 15000 }, async t => {
   const page = await openGame(t, { viewport: { width: 1280, height: 720 } });
   const link = new URL(url);
-  link.searchParams.set('boss', 'RR1-B-LFS-LLPS');
+  link.searchParams.set('boss', 'RR1-B-AMP-LLPS');
   await page.goto(link.href);
-  assert.equal(await page.locator('#fight-id-input').inputValue(), 'RR1-B-LFS-LLPS');
+  assert.equal(await page.locator('#fight-id-input').inputValue(), 'RR1-B-AMP-LLPS');
   await page.locator('#keyboard').click();
   assert.equal(await page.locator('#boss-name').textContent(), 'Iron Beetle');
   assert.equal(await page.locator('#lock-remaining').textContent(), '2 laser credits left');
+});
+
+test('Random boss uses the rolled attacks and pasting its ID replays them', { timeout: 20000 }, async t => {
+  const page = await openGame(t);
+  await page.evaluate(() => { Math.random = () => .12; });
+  await page.clock.install();
+  await page.locator('#fight-options summary').click();
+  await page.locator('#boss-choice').selectOption({ label: 'Random boss' });
+  await page.locator('#keyboard').click();
+  const id = await page.locator('#current-fight-id').inputValue();
+  assert.match(id, /^RR1-T-LAS-[SPL]{3}$/);
+  assert.deepEqual(await page.locator('#fight-moveset dd').allTextContents(), ['Eye Lasers', 'Aura Steal', 'Shout']);
+  assert.equal(await page.locator('#boss-name').textContent(), 'Barkjaw');
+  assert.equal(await page.locator('#beast').getAttribute('data-composited'), '');
+  await page.clock.runFor(1850);
+  assert.equal(await page.locator('#boss-panel-label').textContent(), 'Aura Steal');
+
+  await page.locator('#exit').click();
+  await page.locator('#boss-choice').selectOption('R');
+  await page.locator('#fight-id-input').fill(id.toLowerCase());
+  await page.locator('#keyboard').click();
+  assert.equal(await page.locator('#current-fight-id').inputValue(), id);
+  assert.equal(await page.locator('#boss-name').textContent(), 'Barkjaw');
+  assert.deepEqual(await page.locator('#fight-moveset dd').allTextContents(), ['Eye Lasers', 'Aura Steal', 'Shout']);
+  await page.clock.runFor(1850);
+  assert.equal(await page.locator('#boss-panel-label').textContent(), 'Aura Steal');
 });
 
 test('each new body is selectable and paints a distinct sprite', { timeout: 35000 }, async t => {

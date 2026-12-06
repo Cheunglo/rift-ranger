@@ -1,12 +1,23 @@
 import { bossBodies } from './boss-bodies.mjs?v=82';
-import { riftbeastMoves } from './boss-attacks.mjs?v=96';
+import { riftbeastMoves } from './boss-attacks.mjs?v=97';
 import { baseLockThresholds, createBossLocks } from './boss-locks.mjs?v=64';
 import { bossProfiles } from './boss-profiles.mjs?v=64';
 
 // Codes store a literal configuration, independent of the random number generator.
 // RR1 selects the body profile. Locks are encoded in HP order, with any extra
 // lock first. The remaining lock types must be distinct.
-const moveSets = { LFS: riftbeastMoves };
+const moveCodes = {
+  regular: { L: 'laser', N: 'needle', A: 'aftershock', R: 'rapid', B: 'slash', S: 'shot', C: 'counter' },
+  special: { F: 'flame', G: 'grab', M: 'meteor', C: 'cocoon', R: 'reflect', H: 'swap', A: 'steal' },
+  status: { S: 'shout', C: 'confusion', M: 'smoke', W: 'web', P: 'poison', R: 'rotation', K: 'marked' },
+};
+const moveSlots = Object.entries(moveCodes);
+const defaultMoveCode = moveSlots.map(([slot, codes]) =>
+  Object.keys(codes).find(code => codes[code] === riftbeastMoves[slot])).join('');
+const randomMoveCodes = moveSlots.reduce(
+  (prefixes, [, codes]) => prefixes.flatMap(prefix => Object.keys(codes).map(code => prefix + code)),
+  [''],
+).filter(code => code !== defaultMoveCode);
 const lockCodes = { S: 'basic', P: 'power', L: 'beam' };
 const codesByMove = Object.fromEntries(Object.entries(lockCodes).map(([code, move]) => [move, code]));
 const lockLetters = Object.keys(lockCodes);
@@ -17,15 +28,21 @@ export function parseFightId(input) {
   const match = /^RR1-([A-Z])-([A-Z]{3})-([SPL]{2,4})$/.exec(id);
   if (!match) return null;
   const [, bodyCode, moveCode, lockOrder] = match;
-  if (!Object.hasOwn(bossBodies, bodyCode) || !Object.hasOwn(moveSets, moveCode)) return null;
+  if (!Object.hasOwn(bossBodies, bodyCode)) return null;
+  const moves = {};
+  for (const [index, [slot, codes]] of moveSlots.entries()) {
+    const move = codes[moveCode[index]];
+    if (!move) return null;
+    moves[slot] = move;
+  }
   const profile = bossProfiles[bodyCode];
   const standardCount = (profile.lockThresholds ?? baseLockThresholds).length;
   const lockCount = standardCount + Number(Boolean(profile.extraLock));
   if (lockOrder.length !== lockCount || new Set(lockOrder.slice(-standardCount)).size !== standardCount) return null;
-  return { id, body: bossBodies[bodyCode], profile, moves: moveSets[moveCode], lockOrder: [...lockOrder].map(code => lockCodes[code]) };
+  return { id, body: bossBodies[bodyCode], profile, moves, lockOrder: [...lockOrder].map(code => lockCodes[code]) };
 }
 
-/** Choose a body and valid shuffled locks, then resolve them through the shared parser. */
+/** Roll the fight, using the default loadout when a specific body is chosen. */
 export function rollFight(bodyCode = 'R', random = Math.random) {
   const bodies = Object.keys(bossBodies);
   const chosen = bodyCode === 'random' ? bodies[Math.floor(random() * bodies.length)] : bodyCode;
@@ -33,5 +50,8 @@ export function rollFight(bodyCode = 'R', random = Math.random) {
   const extra = profile.extraLock ? lockLetters[Math.floor(random() * lockLetters.length)] : '';
   const standardCount = (profile.lockThresholds ?? baseLockThresholds).length;
   const lockOrder = createBossLocks(random).slice(0, standardCount).map(lock => codesByMove[lock.move]).join('');
-  return parseFightId('RR1-' + chosen + '-LFS-' + extra + lockOrder);
+  const moveCode = bodyCode === 'random'
+    ? randomMoveCodes[Math.floor(random() * randomMoveCodes.length)]
+    : defaultMoveCode;
+  return parseFightId('RR1-' + chosen + '-' + moveCode + '-' + extra + lockOrder);
 }

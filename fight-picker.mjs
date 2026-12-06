@@ -1,6 +1,7 @@
+import { trainingMoves } from './boss-attacks.mjs?v=97';
 import { bossBodies } from './boss-bodies.mjs?v=82';
 import { bossProfiles } from './boss-profiles.mjs?v=64';
-import { parseFightId, rollFight } from './boss-fights.mjs?v=96';
+import { parseFightId, rollFight } from './boss-fights.mjs?v=98';
 
 const options = document.getElementById('fight-options');
 const bodyChoice = document.getElementById('boss-choice');
@@ -9,6 +10,8 @@ const inputMessage = document.getElementById('fight-id-error');
 const stats = document.getElementById('boss-profile');
 const sharePanel = document.getElementById('fight-share');
 const currentId = document.getElementById('current-fight-id');
+const currentMoves = document.querySelectorAll('#fight-moveset [data-slot]');
+const moveNames = new Map(trainingMoves.map(({ id, name }) => [id, name]));
 const shareMessage = document.getElementById('fight-share-message');
 
 const randomOption = bodyChoice.firstElementChild;
@@ -26,7 +29,8 @@ if (linkedId) {
 /** Show stats for the typed fight ID or the current body choice. */
 function showProfile() {
   const profile = idInput.value.trim() ? parseFightId(idInput.value)?.profile : bossProfiles[bodyChoice.value];
-  stats.textContent = profile?.summary ?? (bodyChoice.value === 'random' && !idInput.value.trim() ? 'Roll a body and its stats.' : '');
+  stats.textContent = profile?.summary ?? (bodyChoice.value === 'random' && !idInput.value.trim() ?
+    'Roll a boss with one Regular, one Special, and one Status move.' : '');
 }
 
 showProfile();
@@ -61,15 +65,18 @@ export function chooseFight() {
   }
   options.open = true;
   idInput.setAttribute('aria-invalid', 'true');
-  inputMessage.textContent = 'Enter a valid fight ID, such as RR1-T-LFS-SPL.';
+  inputMessage.textContent = 'Enter a valid fight ID, such as RR1-T-AMP-SPL.';
   idInput.focus();
   return null;
 }
 
-/** Expose the current shareable ID and clear stale clipboard feedback. */
-export function showFightId(id = '') {
-  currentId.value = id;
-  sharePanel.hidden = !id;
+/** Show the shareable ID and names from the same fight configuration. */
+export function showFightId(fight) {
+  currentId.value = fight?.id ?? '';
+  for (const entry of currentMoves) {
+    entry.textContent = moveNames.get(fight?.moves[entry.dataset.slot]) ?? '';
+  }
+  sharePanel.hidden = !fight?.id;
   shareMessage.textContent = '';
 }
 

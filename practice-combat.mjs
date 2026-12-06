@@ -1,5 +1,5 @@
 import { attackDamage } from './boss-profiles.mjs?v=64';
-import { breakableShotFlight, practiceMoves } from './practice-moves.mjs?v=96';
+import { breakableShotFlight, practiceMoves } from './practice-moves.mjs?v=97';
 
 const reflectActiveMessage = 'Reflect active · watch for a returning attack';
 const remappableActions = ['guard', 'basic', 'beam', 'power'];
@@ -15,7 +15,7 @@ const poisonInterval = 1800;
 
 /** Resolve the additional boss moves and keep their state on the round clock. */
 export function createPracticeCombat(round, combat) {
-  if (round.training) {
+  if (round.usesPracticeMoves) {
     Object.assign(round, { marks: 0, smoke: 0, rotation: 0, grabSide: -1, reflected: [] });
   }
 
@@ -30,16 +30,16 @@ export function createPracticeCombat(round, combat) {
     combat.effect('practice', now, { kind: round.strikeKind, outcome, detail });
   }
 
-  /** Advance a sequence to its next stage while keeping the queue busy. */
+  /** Advance a sequence to its next stage before starting a new boss turn. */
   function phase(name, now, duration, options) {
     round.practicePhase = { name, duration, ...options };
     round.strike = now + duration;
   }
 
-  /** Finish a sequence and let the training scheduler pick up the queue. */
-  function finish() {
-    combat.finishStrike();
+  /** Finish the entire move before advancing the rotation or training queue. */
+  function finish(now) {
     round.practicePhase = null;
+    combat.finishStrike(now);
   }
 
   /** Add the damage bonus for every active Mark on a direct hit. */
@@ -93,7 +93,7 @@ export function createPracticeCombat(round, combat) {
     if (restraint && action !== 'aura') {
       if (!--restraint.remaining) {
         round.restraint = null;
-        if (restraint.kind === 'grab') finish();
+        if (restraint.kind === 'grab') finish(now);
         notice('Escaped', now);
       }
       combat.effect('practice', now, { kind: restraint.kind, outcome: 'struggle', detail: { remaining: restraint.remaining, action } });
@@ -128,14 +128,14 @@ export function createPracticeCombat(round, combat) {
       round.grabSide *= -1;
       round.practicePhase = { name: 'tell', duration: move.tell, side: round.grabSide };
     } else if (round.strikeKind === 'cocoon') {
-      if (!round.powerCharges) combat.stock(1);
+      if (round.training && !round.powerCharges) combat.stock(1);
       round.practicePhase = { name: 'tell', duration: move.tell };
     } else if (round.strikeKind === 'rotation') {
       const side = Math.random() < .5 ? -1 : 1;
       round.practicePhase = { name: 'tell', duration: move.tell, side };
     } else if (round.strikeKind === 'smoke' && round.smoke) {
       notice('Clear the remaining smoke before using Smokescreen again', now);
-      finish();
+      finish(now);
     }
   }
 
@@ -170,6 +170,20 @@ export function createPracticeCombat(round, combat) {
       }
     }
     return guard;
+  }
+
+  /** Reopen the most recently cleared lock reached by a completed Cocoon. */
+  function rearmCocoonLock(startHp) {
+    let latest;
+    for (const lock of round.locks) {
+      if (lock.done !== lock.total || lock.hp < startHp || lock.hp > round.hp.enemy) continue;
+      if (!latest || lock.openedAt >= latest.openedAt) latest = lock;
+    }
+    if (latest) {
+      latest.done = 0;
+      latest.engaged = true;
+      combat.refreshLocks();
+    }
   }
 
   /** Start a debuff or advance one timed attack beat. */
@@ -236,12 +250,17 @@ export function createPracticeCombat(round, combat) {
         combat.burn(now);
         break;
       case 'cocoon': {
-        if (name === 'tell') return phase('healing', now, cocoonPulses[0], { pulse: 0 });
+        if (name === 'tell') return phase('healing', now, cocoonPulses[0], { pulse: 0, startHp: round.hp.enemy });
         const pulse = current.pulse;
         const amount = Math.round((4 * 2 ** pulse) / (round.profile.healInterval ?? 1));
         combat.health('enemy', round.hp.enemy + amount);
         effect(now, 'heal', pulse);
-        if (pulse < 2) return phase('healing', now, cocoonPulses[pulse + 1] - cocoonPulses[pulse], { pulse: pulse + 1 });
+        if (pulse < 2) {
+          return phase('healing', now, cocoonPulses[pulse + 1] - cocoonPulses[pulse], {
+            pulse: pulse + 1, startHp: current.startHp,
+          });
+        }
+        rearmCocoonLock(current.startHp);
         break;
       }
       case 'reflect':
@@ -250,6 +269,7 @@ export function createPracticeCombat(round, combat) {
         break;
       case 'swap': {
         const { player, enemy } = round.hp;
+        if (!round.training && (player <= enemy || enemy >= round.maxHp.enemy)) break;
         combat.health('enemy', player);
         if (enemy < player) combat.hurt(player - enemy, now);
         else if (enemy > player) {
@@ -313,7 +333,7 @@ export function createPracticeCombat(round, combat) {
         break;
     }
     if (kind !== 'rotation') allowRotationCorrection();
-    finish();
+    finish(now);
   }
 
   /** Catch a falling Meteor with the raised-arms pose, preserving Powerwave stock. */
@@ -338,7 +358,7 @@ export function createPracticeCombat(round, combat) {
       const stage = combat.stage();
       combat.setAura(0);
       effect(now, 'release', round.smoke ? 1 : stage);
-      finish();
+      finish(now);
       allowRotationCorrection();
       if (!round.smoke && stage > 1) combat.meteorDamage(stage, now);
     }
@@ -382,7 +402,7 @@ export function createPracticeCombat(round, combat) {
     const flight = kind === 'shot' ? { phase: current.name, progress: 1 - (strike - now) / current.duration } : undefined;
     effect(now, 'break', flight);
     allowRotationCorrection();
-    finish();
+    finish(now);
     return move.name + ' interrupted';
   }
 

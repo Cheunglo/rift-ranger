@@ -1,4 +1,4 @@
-import { breakableShotFlight } from './practice-moves.mjs?v=96';
+import { breakableShotFlight } from './practice-moves.mjs?v=97';
 import { createPortalArms } from './practice-portals.mjs?v=91';
 
 // Wind-ups and active boss-side effects. All coordinates share the combat canvas.

@@ -1,4 +1,4 @@
-import { practiceMoves } from './practice-moves.mjs?v=96';
+import { practiceMoves } from './practice-moves.mjs?v=97';
 import { attackGapOffset, bossProfiles } from './boss-profiles.mjs?v=64';
 
 // Owns boss attack timing, tells, and charge changes. The round applies hits and effects.
@@ -18,7 +18,6 @@ const flamePhases = [
 ];
 const flameChargeTime = flamePhases.at(-1).until;
 const comboLaserLeadTime = 2300;
-// Slots are distinct from attack IDs so scheduling can be shared by future bosses.
 export const riftbeastMoves = { regular: 'laser', special: 'flame', status: 'shout' };
 const bossPace = {
   camera: { firstLaser: 7000, slowLaser: 6600, fastLaser: 3650, flamePause: 1000, openingFlame: 0, comboOdds: [.15, .40, .75, 1] },
@@ -28,12 +27,14 @@ const shoutInhale = 800;
 const shoutPause = 120;
 const shoutTell = shoutInhale + shoutPause;
 const shoutGap = 450;
+const postSwapRecoveryReduction = 450;
 
 // A move supplies scheduling, warning presentation and its hit outcome. The
 // rotation chooses a slot without knowing how the move in it works.
 const attacks = {
   laser: {
     name: 'Eye Lasers',
+    randomizeWarning: true,
     /** Read the opening eye-shot delay for the selected input pace. */
     firstDelay: pace => pace.firstLaser,
     /** Interpolate eye-shot spacing between the full-health and low-health paces. */
@@ -44,6 +45,7 @@ const attacks = {
   },
   flame: {
     name: 'Flame Breath',
+    randomizeWarning: true,
     firstDelay: flameDelay,
     delay: flameDelay,
     /** Keep the full visible flame charge independent of recovery. */
@@ -61,7 +63,6 @@ const attacks = {
     tell: readShoutTell,
     /** Skip a rotation shout while the Ranger is already Shaken. */
     canSchedule: round => !round.shaken,
-    randomizeWarning: false,
     hit: { type: 'shout', effect: 'shout' },
   },
 };
@@ -79,6 +80,11 @@ export const trainingMoves = Object.entries(trainingGroups).flatMap(([slot, open
 
 /** Get the move definition for the current strike kind. */
 const currentAttack = round => attacks[round.strikeKind];
+
+/** Check whether a move is available for the next live turn. */
+function canSchedule(kind, round) {
+  return (attacks[kind] ?? practiceMoves[kind]).canSchedule?.(round) ?? true;
+}
 /** Resolve a move's category in this fight's configured loadout. */
 export function moveSlot(moves, kind) {
   if (kind === moves.special) return 'special';
@@ -90,26 +96,42 @@ function flameDelay(pace) {
 }
 
 /** Read the current move's visible warning window in milliseconds. */
-export const warningDuration = round => practiceMoves[round.strikeKind]?.tell ?? currentAttack(round).warningDuration(round);
+export function warningDuration(round) {
+  return practiceMoves[round.strikeKind]?.tell ?? currentAttack(round).warningDuration(round);
+}
 /** Return the current move's hit rules for the round resolver. */
 export const strikeOutcome = round => currentAttack(round).hit;
+
+/** Keep the default attack pacing and reserve the full tell for each new move. */
+function attackDelay(kind, pace, hpRatio) {
+  const extraMove = practiceMoves[kind];
+  if (extraMove?.slot === 'status') return extraMove.tell + shoutGap;
+  if (extraMove?.slot === 'special') return extraMove.tell + 1200 + pace.flamePause;
+  const move = attacks[kind] ?? attacks.laser;
+  return hpRatio === undefined ? move.firstDelay(pace) : move.delay(pace, hpRatio);
+}
+
+/** Roll the eye-laser combo only when the boss has both moves equipped. */
+function comboDeadline(kind, moves) {
+  return attacks[kind]?.rollCombo && moves.regular === 'laser' ? undefined : Infinity;
+}
 
 /** Initialize attack pacing and choose an opening move or wait for a drill input. */
 export function openingStrike(mode, waitForInput, now, bossMoves = riftbeastMoves, profile = bossProfiles.R) {
   const pace = bossPace[mode];
-  const openingSpecial = !waitForInput && pace.openingFlame > 0 && Math.random() < pace.openingFlame;
+  const openingSpecial = !waitForInput && pace.openingFlame > 0 && canSchedule(bossMoves.special) &&
+    Math.random() < pace.openingFlame;
   const strikeKind = openingSpecial ? bossMoves.special : bossMoves.regular;
-  const move = attacks[strikeKind];
-  const delay = move.firstDelay(pace) + attackGapOffset(profile, null, moveSlot(bossMoves, strikeKind));
+  const delay = attackDelay(strikeKind, pace) + attackGapOffset(profile, null, moveSlot(bossMoves, strikeKind));
   // The first eye warning has up to three steps. Recovery modifiers never cut a tell.
-  const minimumTell = openingSpecial ? move.warningDuration() : warningColors.length * warningStep;
+  const minimumTell = warningDuration({ strikeKind, warningStart: 0 });
   return {
     pace,
     strike: waitForInput ? Infinity : now + Math.max(minimumTell, delay),
     profile,
     bossMoves,
     strikeKind,
-    comboLaserAt: move.rollCombo ? undefined : Infinity,
+    comboLaserAt: comboDeadline(strikeKind, bossMoves),
     turnsSinceStatus: 0,
   };
 }
@@ -128,7 +150,6 @@ export function scheduleNextStrike(round, now, hp, maxHp) {
     return;
   }
   const previousSlot = moveSlot(round.bossMoves, round.strikeKind);
-  round.comboLaserAt = Infinity;
   const { regular, special, status } = round.bossMoves;
   if (round.strikeKind === status) {
     round.strikeKind = round.afterStatus;
@@ -138,18 +159,21 @@ export function scheduleNextStrike(round, now, hp, maxHp) {
     const statusInterval = hp <= 40 ? 3 : 4;
     if (round.turnsSinceStatus >= statusInterval) {
       round.turnsSinceStatus = 0;
-      if (attacks[status].canSchedule?.(round) ?? true) {
+      if (canSchedule(status, round)) {
         round.afterStatus = round.strikeKind;
         round.strikeKind = status;
       }
     }
   }
+  if (round.strikeKind === special && !canSchedule(special, round)) round.strikeKind = regular;
   const move = currentAttack(round);
-  if (move.randomizeWarning !== false) round.warningStart = randomWarningStart();
-  const delay = move.delay(round.pace, hp / maxHp);
-  const gap = attackGapOffset(round.profile, previousSlot, moveSlot(round.bossMoves, round.strikeKind));
-  round.strike = now + Math.max(move.warningDuration(round), delay + gap);
-  if (move.rollCombo) round.comboLaserAt = undefined;
+  if (move?.randomizeWarning) round.warningStart = randomWarningStart();
+  const delay = attackDelay(round.strikeKind, round.pace, hp / maxHp);
+  const gap = attackGapOffset(round.profile, previousSlot, moveSlot(round.bossMoves, round.strikeKind)) -
+    (round.healthSwapUsed ? postSwapRecoveryReduction : 0);
+  round.strike = now + Math.max(warningDuration(round), delay + gap);
+  round.comboLaserAt = comboDeadline(round.strikeKind, round.bossMoves);
+  if (round.strikeKind === 'swap') round.healthSwapUsed = true;
 }
 
 /** Report whether a boss strike is scheduled, including time before its tell. */

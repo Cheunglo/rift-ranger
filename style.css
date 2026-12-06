@@ -351,6 +351,10 @@ kbd { border: 1px solid #625572; padding: 0 .25em; border-radius: 3px; }
 #fight-id-error:empty { display: none; }
 #fight-share { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: .85rem; }
 #current-fight-id { width: 16ch; font-family: ui-monospace, monospace; }
+#fight-moveset { display: flex; flex-wrap: wrap; gap: 4px 12px; margin: 0; }
+#fight-moveset div { display: flex; gap: 4px; }
+#fight-moveset dt { color: #ddd0ec; }
+#fight-moveset dd { margin: 0; font-weight: 600; }
 
 #poison-status { color: #cbffa1; }
 #beast[data-composited] { visibility: hidden; }

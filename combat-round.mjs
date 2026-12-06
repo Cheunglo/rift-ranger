@@ -3,14 +3,14 @@
 import {
   coolFlame, moveSlot, openingStrike, randomWarningStart, scheduleNextStrike,
   scheduleTutorialFlame, strikeOutcome, takeDueComboLaser, updateFlameCombo, warningDuration,
-} from './boss-attacks.mjs?v=96';
+} from './boss-attacks.mjs?v=97';
 import { bossHit, bossLocksForOrder, lockRequirement } from './boss-locks.mjs?v=64';
 import { attackDamage } from './boss-profiles.mjs?v=64';
 import { gestures } from './controls.mjs?v=68';
-import { createTrainingDrill, createTutorialDrill } from './round-drills.mjs?v=96';
+import { createTrainingDrill, createTutorialDrill } from './round-drills.mjs?v=97';
 import { createManualWindUp } from './manual-wind-up.mjs?v=75';
-import { createPracticeCombat } from './practice-combat.mjs?v=96';
-import { practiceMoves } from './practice-moves.mjs?v=96';
+import { createPracticeCombat } from './practice-combat.mjs?v=97';
+import { practiceMoves } from './practice-moves.mjs?v=97';
 
 // All timing values are milliseconds. The animation loop uses one clock.
 const battleTiming = {
@@ -45,6 +45,7 @@ export function createCombatRound({ mode, session, mobile: mobileMode, fight, no
   const round = {
     ...openingStrike(mode, learning || training, now, fight.moves, fight.profile),
     fight, training,
+    usesPracticeMoves: training || Object.values(fight.moves).some(kind => Object.hasOwn(practiceMoves, kind)),
     mode, mobile: mobileMode, lessonIndex: learning ? 0 : null, startedAt: now,
     hp: { ...maxHp },
     hpLossAt: {},
@@ -72,7 +73,8 @@ export function createCombatRound({ mode, session, mobile: mobileMode, fight, no
     hurt: hurtPlayer, health: setHealth, bank: bankPowerCounter, stock: updatePowerStock,
     stage: () => readyAuraStage()?.level ?? 0,
     setAura, shatterGuard, heal: healPlayer, burn: startBurn, cancelInput,
-    finishStrike: () => scheduleNextStrike(round, round.lastTick, round.hp.enemy, round.maxHp.enemy),
+    finishStrike: now => scheduleNextStrike(round, now, round.hp.enemy, round.maxHp.enemy),
+    refreshLocks: () => feedback.locks(round.locks),
     meteorDamage(stage, now) {
       damageBoss(stage === 2 ? 14 : 32, 'beam', now, stage);
       checkWin(now, 760);
@@ -100,6 +102,7 @@ export function createCombatRound({ mode, session, mobile: mobileMode, fight, no
     if (impact) round.bossImpactUntil = now + bossImpactDuration;
     if (impact && !practice) {
       if (hit.dealt) setHealth('enemy', hit.hp, now);
+      if (hit.credited && hit.lock.done === hit.lock.total) hit.lock.openedAt = now;
       round.nextHeal = now + battleTiming.healQuietTime + healInterval();
       feedback.locks(round.locks);
     }

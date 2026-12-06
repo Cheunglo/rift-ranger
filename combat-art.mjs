@@ -1,4 +1,4 @@
-import { createPracticeCues } from './practice-cues.mjs?v=96';
+import { createPracticeCues } from './practice-cues.mjs?v=97';
 import { createPracticeEffects, poisonCoatDuration, poisonShieldDuration } from './practice-effects.mjs?v=96';
 import { bossEffectDurations, createBossEffects } from './boss-effects.mjs?v=89';
 
@@ -60,7 +60,7 @@ export function combatArt(canvas, beast, reducedMotion) {
   }
 
   /** Paint the original sprite with its own silhouette and Reflect coating. */
-  function paintTrainingBoss(scene, cue) {
+  function paintCompositedBoss(scene, cue) {
     const { x, y, width, height } = scene.sprite;
     ctx.save();
     ctx.imageSmoothingEnabled = false;
@@ -454,7 +454,7 @@ export function combatArt(canvas, beast, reducedMotion) {
       ctx.save();
       if (practice) {
         rotateFight(scene, practice.rotation);
-        paintTrainingBoss(scene, cue);
+        paintCompositedBoss(scene, cue);
       }
       const eyeColor = eyeColors[flash];
       if (eyeColor) {

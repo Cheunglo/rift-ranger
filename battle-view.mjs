@@ -4,9 +4,9 @@ import {
   renderAura, renderBossLabel, renderBossLocks, renderBossName, renderHealth, renderHealthPulse, renderPose,
   renderPowerStock, resetHud, setBattleHudVisible, setMobileHud, shakenStatus, showBattleWarning,
 } from './battle-hud.mjs?v=79';
-import { attackTell } from './boss-attacks.mjs?v=96';
+import { attackTell } from './boss-attacks.mjs?v=97';
 import { paintBoss } from './boss-bodies.mjs?v=82';
-import { combatArt } from './combat-art.mjs?v=96';
+import { combatArt } from './combat-art.mjs?v=97';
 import { createRangerColorPicker } from './ranger-colors.mjs?v=77';
 import { lessons } from './tutorial.mjs?v=76';
 
@@ -77,7 +77,7 @@ export function createBattleView(cameraSession, cameraBonusPercent) {
     setMobileHud(mobile);
     document.body.classList.toggle('mobile-play', mobile);
     paintBoss(bossCanvas, fight.body);
-    bossCanvas.toggleAttribute('data-composited', training);
+    bossCanvas.toggleAttribute('data-composited', round.usesPracticeMoves);
     renderBossName(fight.body.name);
     resetHud(round.maxHp, learning ? undefined : round.locks.map(lock => lock.hp));
     powerStock.hidden = false;
@@ -195,7 +195,7 @@ export function createBattleView(cameraSession, cameraBonusPercent) {
       guard, guardRemaining, ...combat.auraForDraw(), flash, beamStrength, beamStage: round.beamFlash?.stage, flame, inhale, shaken: round.shaken,
       suit: rangerSuit(), damagePulse, beamWindUp: windUp.beam || held.beam,
       burning: round.burnTickAt !== Infinity, anchors: round.fight.body.anchors,
-      practice: round.training ? {
+      practice: round.usesPracticeMoves ? {
         cue: practiceCue, smoke: round.smoke, restraint: round.restraint, marks: round.marks,
         poison: round.poison?.damage, confusion: Boolean(round.confusion), fall: round.playerFall,
         rotation,

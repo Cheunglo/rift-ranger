@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { trainingMoves } from '../boss-attacks.mjs';
 import { parseFightId, rollFight } from '../boss-fights.mjs';
 import { bossHit, bossLocksForOrder } from '../boss-locks.mjs';
 
@@ -16,11 +17,35 @@ test('a shared ID restores the body, move set, and exact gate requirements', () 
   assert.equal(bossLocksForOrder(fight.lockOrder)[0].done, 0);
 });
 
-test('the random body roll can produce different bodies and its ID replays', () => {
+test('a random fight rolls the body and loadout and can be replayed', () => {
   for (const [random, expected] of [[() => .12, 'Barkjaw'], [() => .23, 'Iron Beetle'], [() => .95, 'Moon Owl']]) {
     const fight = rollFight('random', random);
     assert.equal(fight.body.name, expected);
     assert.deepEqual(parseFightId(fight.id), fight);
+  }
+
+  const rolls = [.12, .99, .99, 0];
+  const fight = rollFight('random', () => rolls.shift());
+  assert.equal(fight.id, 'RR1-T-LFC-SPL');
+  assert.deepEqual(fight.moves, { regular: 'laser', special: 'flame', status: 'confusion' });
+  assert.deepEqual(parseFightId(fight.id), fight);
+  assert.equal(rollFight('T', () => .99).id, 'RR1-T-LFS-SPL');
+});
+
+test('random fights can select every loadout except the default trio', () => {
+  const choices = { regular: new Set(), special: new Set(), status: new Set() };
+  const loadouts = new Set();
+  const loadoutCount = 7 ** 3 - 1;
+  for (let index = 0; index < loadoutCount; index++) {
+    const rolls = [0, 0, 0, (index + .5) / loadoutCount];
+    const { id, moves } = rollFight('random', () => rolls.shift());
+    loadouts.add(id.split('-')[2]);
+    for (const slot of Object.keys(choices)) choices[slot].add(moves[slot]);
+  }
+  assert.equal(loadouts.size, loadoutCount);
+  assert.equal(loadouts.has('LFS'), false);
+  for (const [slot, moves] of Object.entries(choices)) {
+    assert.deepEqual(moves, new Set(trainingMoves.filter(move => move.slot === slot && move.id !== 'flame-combo').map(move => move.id)));
   }
 });
 

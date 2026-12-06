@@ -3,8 +3,8 @@ import { byId, showBattleResult, showOverlay } from './battle-hud.mjs?v=79';
 import { bossBodies } from './boss-bodies.mjs?v=82';
 import { bossProfiles } from './boss-profiles.mjs?v=64';
 import { defaultStatus } from './camera-session.mjs?v=73';
-import { chooseFight, showFightId, showFightOptions } from './fight-picker.mjs?v=96';
-import { createTrainingControls } from './training-controls.mjs?v=96';
+import { chooseFight, showFightId, showFightOptions } from './fight-picker.mjs?v=99';
+import { createTrainingControls } from './training-controls.mjs?v=97';
 
 /** Bind the menu to the session actions it can request. */
 export function createGameMenu({ defaultFight, cameraBonusPercent, startCamera, startRound, stopCamera, onExit, onTrainingQueue }) {
@@ -90,7 +90,7 @@ export function createGameMenu({ defaultFight, cameraBonusPercent, startCamera, 
 
   /** Show controls that apply while playing the active round. */
   function showRound(round) {
-    showFightId(round.lessonIndex === null && !round.training ? round.fight.id : '');
+    showFightId(round.lessonIndex === null && !round.training ? round.fight : undefined);
     trainingControls.show(round.training, round.mode === 'keyboard' && !round.mobile);
     exit.hidden = false;
   }
@@ -122,8 +122,8 @@ export function createGameMenu({ defaultFight, cameraBonusPercent, startCamera, 
       showOverlay('Tutorial complete', 'You learned every move and opened all three locks. In battle, lock moves are shuffled and the boss can heal.');
     } else {
       const { won, at } = round.finished;
-      const { id, body } = round.fight;
-      showFightId(id);
+      const { body } = round.fight;
+      showFightId(round.training ? undefined : round.fight);
       if (round.training) {
         showOverlay(won ? 'Training complete' : 'Ranger down',
           won ? body.name + ' has fallen. Start another session to keep practicing.' : 'Start another session to try a different counter.');
