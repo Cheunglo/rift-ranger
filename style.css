@@ -345,6 +345,9 @@ kbd { border: 1px solid #625572; padding: 0 .25em; border-radius: 3px; }
   font: inherit; color: #f6f3ff; background: #181226; border: 1px solid #785d87; border-radius: 5px;
 }
 #ranger-color { width: auto; min-height: 36px; }
+#randomise-boss { align-self: end; }
+#fight-preview { margin: 0; font-size: .85rem; font-weight: 600; }
+#fight-preview:not(:empty) { margin-bottom: 4px; }
 #boss-profile { margin: 0 0 7px; color: #ddd0ec; font-size: .85rem; }
 #boss-profile:empty { display: none; }
 #fight-id-error { margin: 0; color: #ffad9e; }

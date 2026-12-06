@@ -42,6 +42,8 @@ Choose **Start Tutorial**, then start with camera or keyboard. Complete each pro
 
 Open **Boss options** and choose **Random boss** to roll a body, one Regular move, one Special move, and one Status move. Every random loadout differs from the default trio of Eye Lasers, Flame Breath, and Shout. Picking a named body uses that default loadout. Flame Breath can include its guard-breaking eye shot when the boss also has Eye Lasers.
 
+Press **Randomise** to see a roll before playing. Press it again for a different loadout. Starting the fight uses the ID shown in the picker.
+
 Open **Training Mode** to choose a boss and train with camera, keyboard, or touch. In keyboard Training, choose a move from the row above the arena, select **Add** to queue it, and select **Start** to play the queue. Camera and mobile Training use **Add move** and **Run queue** below the arena. Each queue holds up to three moves. Tap a queued move to remove it, or run the same queue again to practice another response. The boss waits when the queue is inactive, keeps the damage it takes, and has no locks or passive healing. The session ends when either fighter reaches zero HP. The selector groups all 21 moves under Regular, Special, and Status. Choose **Flame Breath** for the standalone attack or **Flame Breath · Guard-break combo** to practice releasing and raising your shield again. To see Health Swap exchange different values, damage either fighter first.
 
 Set **Ranger colour** on the start screen. Your browser remembers the armour colour for the next session. Aura colours still show your current charge stage.

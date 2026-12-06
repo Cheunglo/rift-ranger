@@ -6,8 +6,8 @@
   <meta name="theme-color" content="#101018">
   <meta name="description" content="A webcam-powered arcade boss fight.">
   <title>Rift Ranger</title>
-  <link rel="stylesheet" href="./style.css?v=86">
-  <script type="module" src="./game.mjs?v=99"></script>
+  <link rel="stylesheet" href="./style.css?v=87">
+  <script type="module" src="./game.mjs?v=100"></script>
 </head>
 <body>
   <main>
@@ -109,7 +109,9 @@
               <label>Fight ID
                 <input id="fight-id-input" maxlength="24" placeholder="RR1-T-AMP-SPL" spellcheck="false" autocomplete="off" aria-describedby="fight-id-error">
               </label>
+              <button id="randomise-boss" class="secondary" type="button">Randomise</button>
             </div>
+            <p id="fight-preview" role="status"></p>
             <p id="boss-profile"></p>
             <p id="fight-id-error" role="status"></p>
           </details>

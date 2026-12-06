@@ -1,12 +1,13 @@
 import { trainingMoves } from './boss-attacks.mjs?v=97';
 import { bossBodies } from './boss-bodies.mjs?v=82';
 import { bossProfiles } from './boss-profiles.mjs?v=64';
-import { parseFightId, rollFight } from './boss-fights.mjs?v=98';
+import { parseFightId, rollFight } from './boss-fights.mjs?v=100';
 
 const options = document.getElementById('fight-options');
 const bodyChoice = document.getElementById('boss-choice');
 const idInput = document.getElementById('fight-id-input');
 const inputMessage = document.getElementById('fight-id-error');
+const preview = document.getElementById('fight-preview');
 const stats = document.getElementById('boss-profile');
 const sharePanel = document.getElementById('fight-share');
 const currentId = document.getElementById('current-fight-id');
@@ -26,11 +27,15 @@ if (linkedId) {
   idInput.value = linkedId;
 }
 
-/** Show stats for the typed fight ID or the current body choice. */
+/** Show the selected boss and moves when a specific fight ID is available. */
 function showProfile() {
-  const profile = idInput.value.trim() ? parseFightId(idInput.value)?.profile : bossProfiles[bodyChoice.value];
-  stats.textContent = profile?.summary ?? (bodyChoice.value === 'random' && !idInput.value.trim() ?
-    'Roll a boss with one Regular, one Special, and one Status move.' : '');
+  const id = idInput.value.trim();
+  const fight = id ? parseFightId(id) : null;
+  const profile = id ? fight?.profile : bossProfiles[bodyChoice.value];
+  preview.textContent = fight
+    ? [fight.body.name, ...Object.values(fight.moves).map(move => moveNames.get(move))].join(' · ')
+    : '';
+  stats.textContent = profile?.summary ?? '';
 }
 
 showProfile();
@@ -40,6 +45,13 @@ idInput.addEventListener('input', () => {
 });
 bodyChoice.addEventListener('change', () => {
   idInput.value = '';
+  clearValidation();
+  showProfile();
+});
+document.getElementById('randomise-boss').addEventListener('click', () => {
+  const fight = rollFight('random', Math.random, idInput.value);
+  bodyChoice.value = 'random';
+  idInput.value = fight.id;
   clearValidation();
   showProfile();
 });

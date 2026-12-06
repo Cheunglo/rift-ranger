@@ -412,6 +412,24 @@ test('Random boss uses the rolled attacks and pasting its ID replays them', { ti
   assert.equal(await page.locator('#boss-panel-label').textContent(), 'Aura Steal');
 });
 
+test('Randomise previews each roll and starts the fight currently shown', { timeout: 20000 }, async t => {
+  const page = await openGame(t, { viewport: { width: 390, height: 740 }, hasTouch: true });
+  await page.evaluate(() => { Math.random = () => .12; });
+  await page.locator('#fight-options summary').click();
+  const randomise = page.getByRole('button', { name: 'Randomise' });
+  const idInput = page.locator('#fight-id-input');
+  await randomise.tap();
+  assert.match(await idInput.inputValue(), /^RR1-T-LAS-[SPL]{3}$/);
+  assert.equal(await page.locator('#fight-preview').textContent(), 'Barkjaw · Eye Lasers · Aura Steal · Shout');
+  await randomise.tap();
+  const rerolledId = await idInput.inputValue();
+  assert.match(rerolledId, /^RR1-T-LHK-[SPL]{3}$/);
+  assert.equal(await page.locator('#fight-preview').textContent(), 'Barkjaw · Eye Lasers · Health Swap · Marked');
+  await page.locator('#mobile').click();
+  assert.equal(await page.locator('#current-fight-id').inputValue(), rerolledId);
+  assert.deepEqual(await page.locator('#fight-moveset dd').allTextContents(), ['Eye Lasers', 'Health Swap', 'Marked']);
+});
+
 test('each new body is selectable and paints a distinct sprite', { timeout: 35000 }, async t => {
   const page = await openGame(t, { viewport: { width: 390, height: 740 }, hasTouch: true });
   await page.locator('#fight-options summary').click();

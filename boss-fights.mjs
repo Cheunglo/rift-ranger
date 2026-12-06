@@ -42,16 +42,18 @@ export function parseFightId(input) {
   return { id, body: bossBodies[bodyCode], profile, moves, lockOrder: [...lockOrder].map(code => lockCodes[code]) };
 }
 
-/** Roll the fight, using the default loadout when a specific body is chosen. */
-export function rollFight(bodyCode = 'R', random = Math.random) {
+/** Roll a fight, optionally excluding the previous fight's loadout from a random roll. */
+export function rollFight(bodyCode = 'R', random = Math.random, previousFightId) {
   const bodies = Object.keys(bossBodies);
   const chosen = bodyCode === 'random' ? bodies[Math.floor(random() * bodies.length)] : bodyCode;
   const profile = bossProfiles[chosen];
   const extra = profile.extraLock ? lockLetters[Math.floor(random() * lockLetters.length)] : '';
   const standardCount = (profile.lockThresholds ?? baseLockThresholds).length;
   const lockOrder = createBossLocks(random).slice(0, standardCount).map(lock => codesByMove[lock.move]).join('');
+  const previousMoveCode = previousFightId?.trim().toUpperCase().split('-')[2];
+  const choices = previousMoveCode ? randomMoveCodes.filter(code => code !== previousMoveCode) : randomMoveCodes;
   const moveCode = bodyCode === 'random'
-    ? randomMoveCodes[Math.floor(random() * randomMoveCodes.length)]
+    ? choices[Math.floor(random() * choices.length)]
     : defaultMoveCode;
   return parseFightId('RR1-' + chosen + '-' + moveCode + '-' + extra + lockOrder);
 }
