@@ -67,7 +67,7 @@ function training() {
   return runCombat('training', 'RR1-R-LFS-SPL', 'keyboard');
 }
 
-test('a live loadout plays all beats of its attacks, inserts its Status, and resumes rotation', () => {
+test('a live loadout resumes rotation after gold camera Aura blocks Marked', () => {
   const round = runCombat('battle', 'RR1-R-RRK-SPL', 'camera');
   assert.equal(round.state.strikeKind, 'rapid');
   round.advance(7000);
@@ -78,7 +78,9 @@ test('a live loadout plays all beats of its attacks, inserts its Status, and res
   assert.equal(round.state.strikeKind, 'reflect');
   assert.equal(round.state.turnsSinceStatus, 1);
   round.advance(21_000);
-  assert.equal(round.state.marks, 1);
+  assert.equal(round.auraForDraw().auraStage, 3);
+  assert.equal(round.state.marks, 0);
+  assert(round.impacts.some(({ detail }) => detail?.kind === 'marked' && detail.outcome === 'absorb'));
   assert.equal(round.state.strikeKind, 'rapid');
   assert.equal(round.state.practicePhase, null);
   assert.equal(round.state.locks.length, 3);

@@ -6,8 +6,8 @@ import {
 } from './boss-attacks.mjs?v=97';
 import { bossHit, bossLocksForOrder, lockRequirement } from './boss-locks.mjs?v=64';
 import { attackDamage } from './boss-profiles.mjs?v=64';
-import { gestures } from './controls.mjs?v=68';
-import { createTrainingDrill, createTutorialDrill } from './round-drills.mjs?v=97';
+import { gestures } from './controls.mjs?v=69';
+import { createTrainingDrill, createTutorialDrill } from './round-drills.mjs?v=98';
 import { createManualWindUp } from './manual-wind-up.mjs?v=75';
 import { createPracticeCombat } from './practice-combat.mjs?v=97';
 import { practiceMoves } from './practice-moves.mjs?v=97';
@@ -32,7 +32,7 @@ const auraStages = [
   { level: 3, chargeMs: 5600, multiplier: 4 },
 ];
 const auraCapacity = auraStages.at(-1).chargeMs;
-const micAuraChargeRate = 1.4;
+const cameraAuraChargeRate = 1.4;
 const beamDuration = 420;
 const guardDuration = 3000;
 const bossImpactDuration = 170;
@@ -52,14 +52,14 @@ export function createCombatRound({ mode, session, mobile: mobileMode, fight, no
     maxHp,
     cameraBonusEligible: mode === 'camera' && !learning && !training,
     powerCharges: 0, blockBonusUntil: 0, nextPower: now,
-    keyboardGuard: false, shaken: false,
+    keyboardGuard: false, manualAuraHeld: false, shaken: false,
     readGesture: gestures(), bossImpactUntil: 0, auraMs: 0, damageTaken: 0, lastTick: now,
     locks: learning || training ? [] : bossLocksForOrder(fight.lockOrder, fight.profile),
     nextHeal: now + battleTiming.healQuietTime + battleTiming.healFullInterval,
     warningStart: randomWarningStart(), burnTickAt: Infinity,
   };
 
-  const { isTutorial, lesson, showLesson, advanceLesson } = createTutorialDrill(
+  const { isTutorial, lesson, showLesson, showLessonInstruction, advanceLesson } = createTutorialDrill(
     round, feedback, { setHealth, updatePowerStock },
   );
   const { busy, enqueue, continueTraining } = createTrainingDrill(round);
@@ -361,7 +361,7 @@ export function createCombatRound({ mode, session, mobile: mobileMode, fight, no
     // A firing input spends the meter and fires one shot at the highest completed stage.
     // Higher stages deal more damage and can earn multiple laser lock credits.
     round.auraMs = 0;
-    round.humBlockedUntil = now + beamDuration + 200;
+    round.micBlockedUntil = now + beamDuration + 200;
     round.beamFlash = { until: now + beamDuration, strength: stage.multiplier / 4, stage: stage.level };
     feedback.aura(readyAuraStage());
     const baseDamage = now < round.blockBonusUntil ? 8 : 6;
@@ -380,10 +380,10 @@ export function createCombatRound({ mode, session, mobile: mobileMode, fight, no
   /** Accumulate permitted charge and update the HUD at the completed stage. */
   function updateAura(now, chargeMs) {
     const current = isTutorial() ? lesson().id : null;
-    if (chargeMs > 0 && (!current || current === 'hum' || current === 'heal' || current === 'beam' ||
-        current === 'beam-lock' || current === 'flame')) {
+    if (chargeMs > 0 && (round.mode === 'camera' || !current || current === 'aura' || current === 'heal' ||
+        current === 'beam' || current === 'beam-lock' || current === 'flame')) {
       round.auraMs = Math.min(auraCapacity, round.auraMs + chargeMs);
-      if (current === 'hum' && readyAuraStage()) advanceLesson(now);
+      if (current === 'aura' && readyAuraStage()) advanceLesson(now);
     }
     feedback.aura(readyAuraStage());
   }
@@ -492,18 +492,13 @@ export function createCombatRound({ mode, session, mobile: mobileMode, fight, no
     else attack(action, now, true);
   }
 
-  /** Resolve a detected click and measure charge from the microphone's sampling interval. */
-  function readMicCharge(media, now) {
-    const audio = media.readAudio(now, now < (round.humBlockedUntil ?? 0));
-    if (!audio) return 0;
-    // Use the sampled interval so a slow render frame does not slow the mic down.
-    const charge = audio.humming && round.micHumming ? Math.min(audio.elapsed, 350) * micAuraChargeRate : 0;
-    round.micHumming = audio.humming;
-    if (audio.fireLaser) {
+  /** Resolve a detected microphone firing cue. */
+  function applyMicInput(media, now) {
+    const audio = media.readAudio(now, now < (round.micBlockedUntil ?? 0));
+    if (audio?.fireLaser) {
       const action = practice.mapInput('beam');
       if (practice.beginInput(action, now)) commitCameraAction(action, now);
     }
-    return charge;
   }
 
   /** Apply all Burn ticks that became due since the last frame. */
@@ -516,12 +511,16 @@ export function createCombatRound({ mode, session, mobile: mobileMode, fight, no
 
   /** Resolve one frame of device input, resource updates, and due boss attacks. */
   function step(now, media) {
-    const delta = Math.min(70, now - round.lastTick);
-    round.lastTick = now;
-    applyPose(media.readPose(now), now);
-    const micCharge = readMicCharge(media, now);
     if (round.finished) return null;
-    updateAura(now, round.keyboardHum ? delta : micCharge);
+    const elapsed = now - round.lastTick;
+    round.lastTick = now;
+    const autoCharge = round.mode === 'camera';
+    const charging = autoCharge || round.manualAuraHeld;
+    const chargeMs = autoCharge ? elapsed * cameraAuraChargeRate : charging ? Math.min(70, elapsed) : 0;
+    updateAura(now, chargeMs);
+    applyPose(media.readPose(now), now);
+    applyMicInput(media, now);
+    if (round.finished) return null;
     manualWindUp.advance(now);
     if (round.finished) return null;
     healBoss(now);
@@ -556,7 +555,7 @@ export function createCombatRound({ mode, session, mobile: mobileMode, fight, no
           guard, power,
           left: guard || cameraLeft || (!round.shaken && power),
           right: !round.shaken && (heldActions.has('basic') || cameraRight || power),
-          charging: Boolean(round.keyboardHum || round.micHumming),
+          charging,
         });
       } else {
         const outcome = strikeOutcome(round);
@@ -595,7 +594,7 @@ export function createCombatRound({ mode, session, mobile: mobileMode, fight, no
     const accepted = practice.beginInput(mapped, now);
     manualInputs.set(action, accepted ? mapped : null);
     if (!accepted) return;
-    if (mapped === 'aura') round.keyboardHum = true;
+    if (mapped === 'aura') round.manualAuraHeld = true;
     else if (mapped !== 'guard' || requiresHold) manualWindUp.start(mapped, now, requiresHold);
   }
 
@@ -612,7 +611,7 @@ export function createCombatRound({ mode, session, mobile: mobileMode, fight, no
       guardStartedAt = null;
       guardFatigued = false;
     }
-    if (action === 'aura') round.keyboardHum = false;
+    if (action === 'aura') round.manualAuraHeld = false;
     heldActions.delete(action);
   }
 
@@ -661,11 +660,7 @@ export function createCombatRound({ mode, session, mobile: mobileMode, fight, no
   function useKeyboard() {
     round.mode = 'keyboard';
     round.soundGuardUntil = 0;
-  }
-
-  /** Clear the sustained-sound latch when its input stream ends. */
-  function stopMic() {
-    round.micHumming = false;
+    if (isTutorial()) showLessonInstruction();
   }
 
   /** Remove score eligibility once and report whether the view needs to update. */
@@ -678,7 +673,7 @@ export function createCombatRound({ mode, session, mobile: mobileMode, fight, no
   return {
     /** Report whether the training queue is busy and should stay locked. */
     get trainingBusy() { return busy(); },
-    state: round, initialize, step, press, release, cancelManualWindUp: cancelInput, useKeyboard, stopMic,
+    state: round, initialize, step, press, release, cancelManualWindUp: cancelInput, useKeyboard,
     enqueue,
     /** Advance the queue, leaving isolated rotations correctable once settled. */
     continueTraining(now) {

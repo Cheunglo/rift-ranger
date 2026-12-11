@@ -8,7 +8,7 @@ import { attackTell } from './boss-attacks.mjs?v=97';
 import { paintBoss } from './boss-bodies.mjs?v=82';
 import { combatArt } from './combat-art.mjs?v=97';
 import { createRangerColorPicker } from './ranger-colors.mjs?v=77';
-import { lessons } from './tutorial.mjs?v=76';
+import { lessons } from './tutorial.mjs?v=77';
 
 const damagePulseDuration = 300;
 
@@ -61,11 +61,12 @@ export function createBattleView(cameraSession, cameraBonusPercent) {
     /** Synchronize the Burn badge when the round applies or clears it. */
     burning(active) { burnStatus.hidden = !active; },
     /** Show the current lesson using instructions for the active controls. */
-    lesson(current, step, total, mobile) {
+    lesson(current, step, total, mobile, mode) {
       tutorialPanel.hidden = false;
       byId('tutorial-step').textContent = 'Tutorial · ' + step + ' / ' + total;
       byId('tutorial-title').textContent = current.title;
-      byId('tutorial-instruction').textContent = mobile ? current.mobileHint ?? current.hint : current.hint;
+      const inputHint = mobile ? current.mobileHint : mode === 'camera' ? current.cameraHint : undefined;
+      byId('tutorial-instruction').textContent = inputHint ?? current.hint;
     },
   };
 

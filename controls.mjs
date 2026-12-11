@@ -170,10 +170,10 @@ function hasRecentClick(samples, sampleRate, roomLevel) {
   return false;
 }
 
-/** Create a local mic reader for sustained Aura charge and transient Laser inputs. */
+/** Create a local mic reader for tongue clicks and claps. */
 export function listen(context, stream) {
   const analyser = context.createAnalyser();
-  const chargeWindow = 2 ** Math.ceil(Math.log2(context.sampleRate * .064));
+  const levelWindow = 2 ** Math.ceil(Math.log2(context.sampleRate * .064));
   analyser.fftSize = 2 ** Math.ceil(Math.log2(context.sampleRate * .32));
   const source = context.createMediaStreamSource(stream);
   // Keep the analyser in the audio graph even in browsers that skip unused nodes.
@@ -184,62 +184,39 @@ export function listen(context, stream) {
   analyser.connect(muted);
   muted.connect(context.destination);
   const samples = new Float32Array(analyser.fftSize);
-  const startCharge = samples.length - chargeWindow;
+  const levelStart = samples.length - levelWindow;
   let calibrationUntil;
   let roomLevel = .001;
-  let soundSince = 0;
-  let lastSound = -Infinity;
-  let previousSampleHadSound = false;
   let lastShot = -Infinity;
-  let wasHumming = false;
 
-  /** Sample audio against the calibrated floor and emit charge or a single firing cue. */
-  return (now, suppressHum = false) => {
+  /** Sample audio against the calibrated room level and emit a single firing cue. */
+  return (now, suppressFire = false) => {
     calibrationUntil ??= now + 400;
     const calibrating = now < calibrationUntil;
     analyser.getFloatTimeDomainData(samples);
     let sum = 0;
     let energy = 0;
-    for (let i = startCharge; i < samples.length; i++) {
+    for (let i = levelStart; i < samples.length; i++) {
       const sample = samples[i];
       sum += sample;
       energy += sample ** 2;
     }
-    const average = sum / chargeWindow;
-    const rms = Math.sqrt(Math.max(0, energy / chargeWindow - average ** 2));
-    const fireLaser = !calibrating && !suppressHum && now - lastShot >= 220 &&
+    const average = sum / levelWindow;
+    const rms = Math.sqrt(Math.max(0, energy / levelWindow - average ** 2));
+    const fireLaser = !calibrating && !suppressFire && now - lastShot >= 220 &&
       hasRecentClick(samples, context.sampleRate, roomLevel);
     if (fireLaser) lastShot = now;
     const afterShot = now - lastShot < 110;
     const level = Math.max(0, Math.min(100, Math.round((20 * Math.log10(rms) + 65) * 2)));
 
-    // Do not learn the firing cue or sound held through the beam as background noise.
-    if (calibrating || suppressHum || afterShot) {
-      if (calibrating) roomLevel += (Math.min(rms, .05) - roomLevel) * .2;
-      lastSound = -Infinity;
-      previousSampleHadSound = false;
-      wasHumming = false;
-      const state = calibrating ? 'calibrating' : suppressHum ? 'beam' : 'sound';
-      return { fireLaser, humming: false, level, state };
-    }
-
-    // Charge from sustained sound above the calibrated room level. Once active,
-    // tolerate a short pause or a dip in volume.
-    const continuing = now - lastSound <= 160;
-    const sustained = continuing || previousSampleHadSound;
-    const threshold = Math.max(.00085, roomLevel * (sustained ? 1.12 : 1.35));
-    const sound = rms >= threshold;
-    if (sound) {
-      if (!sustained) soundSince = now;
-      lastSound = now;
-      wasHumming = now - soundSince >= 140;
-    } else if (!continuing) {
-      wasHumming = false;
+    // Keep foreground sounds and firing cues out of the background estimate.
+    if (calibrating) {
+      roomLevel += (Math.min(rms, .05) - roomLevel) * .2;
+    } else if (!suppressFire && !afterShot && rms < Math.max(.00085, roomLevel * 1.35)) {
       roomLevel += (Math.min(rms, .05) - roomLevel) * .04;
     }
 
-    previousSampleHadSound = sound;
-    const state = wasHumming ? 'humming' : sound ? 'sustaining' : level > 6 ? 'sound' : 'quiet';
-    return { fireLaser, humming: wasHumming, level, state };
+    const state = calibrating ? 'calibrating' : suppressFire ? 'beam' : 'ready';
+    return { fireLaser, level, state };
   };
 }

@@ -48,7 +48,7 @@ function ignore() {}
 function trainingRound(mode, effect = ignore) {
   const fight = { moves: riftbeastMoves, profile: bossProfiles.R };
   return createCombatRound({ mode, session: 'training', fight, now: 0 }, {
-    aura: ignore, health: ignore, stock: ignore, pose: ignore, effect,
+    aura: ignore, health: ignore, stock: ignore, pose: ignore, locks: ignore, effect,
   });
 }
 
@@ -118,4 +118,39 @@ test('camera gesture guard keeps its shield during a long hold', () => {
   assert(frame.guard);
   assert.equal(frame.guardRemaining, 1);
   assert.equal(round.state.powerCharges, 1);
+});
+
+test('camera Aura fills without mic input and starts refilling immediately after a laser', () => {
+  const round = trainingRound('camera');
+  const silent = { readPose: ignore, readAudio: ignore };
+  round.step(570, silent);
+  assert.equal(round.auraForDraw().auraStage, 0);
+  round.step(600, silent);
+  assert.equal(round.auraForDraw().auraStage, 1);
+  round.step(1800, silent);
+  assert.equal(round.auraForDraw().auraStage, 2);
+  round.step(4100, silent);
+  assert.deepEqual(round.auraForDraw(), { aura: 1, auraStage: 3 });
+
+  round.step(4200, { ...silent, readAudio: () => ({ fireLaser: true }) });
+  assert.equal(round.state.beamFlash.stage, 3);
+  assert.deepEqual(round.auraForDraw(), { aura: 0, auraStage: 0 });
+  round.step(4250, silent);
+  assert(round.auraForDraw().aura > 0);
+  round.step(4800, silent);
+  assert.equal(round.auraForDraw().auraStage, 1);
+});
+
+test('keyboard and touch Aura charge only while the charge input is held', () => {
+  const round = trainingRound('keyboard');
+  const media = { readPose: ignore, readAudio: ignore };
+  round.step(1000, media);
+  assert.equal(round.auraForDraw().aura, 0);
+  round.press('aura', 1000);
+  for (let now = 1050; now <= 1800; now += 50) round.step(now, media);
+  assert.equal(round.auraForDraw().auraStage, 1);
+  round.release('aura', 1800);
+  const releasedAura = round.auraForDraw();
+  round.step(3000, media);
+  assert.deepEqual(round.auraForDraw(), releasedAura);
 });

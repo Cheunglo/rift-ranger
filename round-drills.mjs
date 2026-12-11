@@ -2,7 +2,7 @@
 import {
   clearScheduledStrike, hasScheduledStrike, scheduleTrainingStrike, scheduleTutorialFlame, warningDuration,
 } from './boss-attacks.mjs?v=97';
-import { lessons } from './tutorial.mjs?v=76';
+import { lessons } from './tutorial.mjs?v=77';
 
 const trainingMoveGap = 900;
 
@@ -18,11 +18,16 @@ export function createTutorialDrill(round, feedback, { setHealth, updatePowerSto
     return lessons[round.lessonIndex];
   }
 
+  /** Show the current lesson with instructions for the active controls. */
+  function showLessonInstruction() {
+    feedback.lesson(lesson(), round.lessonIndex + 1, lessons.length, round.mobile, round.mode);
+  }
+
   /** Reset move-specific state and schedule the current tutorial drill. */
   function showLesson(now) {
     const current = lesson();
     if (current.id === 'heal') setHealth('player', 80);
-    feedback.lesson(current, round.lessonIndex + 1, lessons.length, round.mobile);
+    showLessonInstruction();
     clearScheduledStrike(round);
     round.strikeKind = current.id === 'flame' || current.id === 'guard-break' ? 'flame' : 'laser';
     if (current.id !== 'counter') {
@@ -53,7 +58,7 @@ export function createTutorialDrill(round, feedback, { setHealth, updatePowerSto
     showLesson(now);
   }
 
-  return { isTutorial, lesson, showLesson, advanceLesson };
+  return { isTutorial, lesson, showLesson, showLessonInstruction, advanceLesson };
 }
 
 /** Keep a round's pending practice moves separate from the editable menu queue. */

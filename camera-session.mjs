@@ -1,20 +1,17 @@
 // Owns device permissions, stream lifetimes, and input sampling for a camera session.
-import { listen, loadTracker, posePoint, stopTracks, wristPoint } from './controls.mjs?v=68';
+import { listen, loadTracker, posePoint, stopTracks, wristPoint } from './controls.mjs?v=69';
 
 export const defaultStatus = 'Camera and mic stay on your device.';
 
 const armLines = [[11, 12], [11, 13], [13, 15], [12, 14], [14, 16]];
 const audioHints = {
   calibrating: 'Calibrating mic · stay quiet briefly.',
-  beam: 'Beam input · charging resumes after firing.',
-  quiet: 'Mic on · hum, whistle, or sing.',
-  sound: 'Sound heard · keep it going to charge.',
-  sustaining: 'Sound heard · keep it going.',
-  humming: 'Charging Aura from mic.',
+  beam: 'Laser cooling down.',
+  ready: 'Click your tongue or clap to fire.',
 };
 
 /** Own permission requests, local media streams, and the sampled input lifecycle. */
-export function createCameraSession({ onConnecting, onConnectFailed, onLost, onMicStopped }) {
+export function createCameraSession({ onConnecting, onConnectFailed, onLost }) {
   /** Find a camera or microphone element in the game markup. */
   const byId = id => document.getElementById(id);
   const camera = byId('camera');
@@ -39,7 +36,7 @@ export function createCameraSession({ onConnecting, onConnectFailed, onLost, onM
   let requestId = 0;
   const videoInputOptions = { width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 24 } };
   const audioInputOptions = { autoGainControl: false, noiseSuppression: false, echoCancellation: true };
-  const micUnavailable = 'Microphone unavailable. Check browser permission, or use J and Space.';
+  const micUnavailable = 'Microphone unavailable. Hold J briefly to fire.';
   /** Show tracking guidance and its current acceptance state. */
   function cameraStatus(message, state = '') {
     const text = 'Camera: ' + message;
@@ -130,10 +127,10 @@ export function createCameraSession({ onConnecting, onConnectFailed, onLost, onM
     stream.getAudioTracks()[0].addEventListener('ended', () => {
       if (micStream !== stream) return;
       stopMic();
-      setMicMessage('Mic disconnected. J and Space still work.');
+      setMicMessage('Mic disconnected. Hold J briefly to fire.');
       device.textContent = defaultStatus;
     });
-    setMicMessage('Mic on. Sustain a sound to charge, then click your tongue or clap to fire.');
+    setMicMessage(audioHints.calibrating);
     micLevel.hidden = false;
   }
 
@@ -142,7 +139,6 @@ export function createCameraSession({ onConnecting, onConnectFailed, onLost, onM
     stopTracks(micStream);
     micStream = null;
     audioInput = null;
-    onMicStopped();
     if (context && context.state !== 'closed') void context.close().catch(() => {});
     context = null;
     setMicMessage('');
@@ -254,14 +250,14 @@ export function createCameraSession({ onConnecting, onConnectFailed, onLost, onM
     return { points };
   }
 
-  /** Throttle microphone polling and return the sampled interval for Aura charging. */
+  /** Poll for a microphone firing cue at most once every 20 ms. */
   function readAudio(now, suppress) {
     const elapsed = now - lastAudioPoll;
     if (!audioInput || elapsed < 20) return null;
     lastAudioPoll = now;
     const result = audioInput(now, suppress);
     showMicInput(result.state, result.level);
-    return { ...result, elapsed };
+    return result;
   }
 
   /** Show or hide feedback and supply initial guidance when tracking starts. */
