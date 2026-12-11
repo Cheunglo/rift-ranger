@@ -3,6 +3,15 @@ import { createPracticeEffects, grabImpactDuration, poisonCoatDuration, poisonSh
 import { grabLift, grabTiming } from './practice-moves.mjs?v=98';
 import { bossEffectDurations, createBossEffects } from './boss-effects.mjs?v=89';
 
+const grabThrowTilt = [0, .33, .94, 1.84, 1.54];
+const grabThrowJoints = {
+  head: [0, -.55, .32, .48, -.24],
+  leadingArm: [[0, 0], [-.90, -.59], [-1.08, .88], [-.26, .96], [.05, -.10]],
+  trailingArm: [[0, 0], [.46, -.81], [1.05, .67], [.79, -.92], [-.10, .20]],
+  leadingLeg: [[0, 0], [-.38, .69], [.58, -.86], [-.51, .74], [-.12, .32]],
+  trailingLeg: [[0, 0], [.24, -.72], [.52, -.42], [-.34, .85], [.12, -.15]],
+};
+
 // Canvas coordinates are CSS pixels. The boss anchors follow its existing sprite.
 /** Create the arena renderer and its per-round animation state. */
 export function combatArt(canvas, beast, reducedMotion) {
@@ -128,7 +137,33 @@ export function combatArt(canvas, beast, reducedMotion) {
     return amount * amount * (3 - 2 * amount);
   }
 
-  /** Transform the Ranger around the waist so their limbs can trail the fall. */
+  /** Sample a throw keyframe interval. Each joint can use a different clock. */
+  function throwBeat(progress) {
+    const frame = progress * (grabThrowTilt.length - 1);
+    const index = Math.min(grabThrowTilt.length - 2, Math.floor(frame));
+    return [index, frame - index];
+  }
+
+  /** Let the limbs and helmet lag behind the waist, then settle from the impact. */
+  function grabFlail(progress, direction, strength = 1, rebound = 0) {
+    const lag = Math.sin(Math.PI * progress);
+    const samplePair = (track, offset, kick) => {
+      const [index, blend] = throwBeat(progress + lag * offset);
+      return track[index].map((angle, joint) =>
+        direction * (mix(angle, track[index + 1][joint], blend) * strength + kick * rebound * (joint ? -.72 : 1)));
+    };
+    const [headFrame, headBlend] = throwBeat(progress - lag * .085);
+    return {
+      direction,
+      head: direction * (mix(grabThrowJoints.head[headFrame], grabThrowJoints.head[headFrame + 1], headBlend) * strength + .31 * rebound),
+      leadingArm: samplePair(grabThrowJoints.leadingArm, .06, -.45),
+      trailingArm: samplePair(grabThrowJoints.trailingArm, -.09, .34),
+      leadingLeg: samplePair(grabThrowJoints.leadingLeg, -.055, .29),
+      trailingLeg: samplePair(grabThrowJoints.trailingLeg, .075, -.40),
+    };
+  }
+
+  /** Keep the waist on the vertical throw path while the torso rolls. */
   function grabPose(cue, fall, now, acting) {
     const still = reducedMotion.matches;
     if (cue?.kind === 'grab' && cue.phase === 'held') {
@@ -136,11 +171,14 @@ export function combatArt(canvas, beast, reducedMotion) {
     }
     if (cue?.kind === 'grab' && cue.phase === 'throw') {
       const release = still ? 0 : Math.max(0, (cue.progress - .12) / .88);
+      const direction = -cue.side;
+      const [beat, blend] = throwBeat(release);
       return {
         lift: mix(still ? 46 : grabLift(grabTiming.hold), -13, release ** 1.65),
-        tilt: -cue.side * 1.54 * release,
+        tilt: direction * mix(grabThrowTilt[beat], grabThrowTilt[beat + 1], blend),
         loose: .25 + release * .75,
         swing: Math.sin(release * Math.PI * 1.5),
+        flail: still ? null : grabFlail(release, direction),
       };
     }
     if (fall?.kind === 'grab-escape' && now - fall.now < 280 && !acting && !still) {
@@ -154,17 +192,31 @@ export function combatArt(canvas, beast, reducedMotion) {
     const direction = -fall.side;
     const roll = easeBetween(progress, .12, .56);
     const rise = easeBetween(progress, .57, 1);
+    const rebound = still ? 0 : Math.sin(Math.PI * Math.min(1, elapsed / 135));
     return {
-      lift: mix(mix(-13, -19, roll), 0, rise),
-      tilt: direction * mix(mix(1.54, .43, roll), 0, rise),
+      lift: mix(mix(-13, -19, roll), 0, rise) + 7 * rebound,
+      tilt: direction * (mix(mix(grabThrowTilt.at(-1), .43, roll), 0, rise) + .17 * rebound),
       loose: 1 - rise,
       swing: roll - 1,
+      flail: still ? null : grabFlail(1, direction, 1 - roll, rebound),
       recovery: {
         direction, rise,
         brace: easeBetween(progress, .13, .38) * (1 - easeBetween(progress, .63, .88)),
         plant: easeBetween(progress, .24, .57),
       },
     };
+  }
+
+  /** Rotate the upper limb and its elbow or knee independently, retaining segment lengths. */
+  function bendGrabLimb(joints, [upper, lower]) {
+    const [root, joint, tip] = joints;
+    const segments = [[joint[0] - root[0], joint[1] - root[1]], [tip[0] - joint[0], tip[1] - joint[1]]];
+    for (const [index, angle] of [[0, upper], [1, upper + lower]]) {
+      const [dx, dy] = segments[index];
+      const cos = Math.cos(angle);
+      const sin = Math.sin(angle);
+      joints[index + 1] = [joints[index][0] + dx * cos - dy * sin, joints[index][1] + dx * sin + dy * cos];
+    }
   }
 
   /** Blend a joint toward a floor-relative point in the tilted Ranger's local space. */
@@ -225,11 +277,12 @@ export function combatArt(canvas, beast, reducedMotion) {
       ctx.stroke();
     }
     if (pose.grab) {
-      const { loose, swing, recovery } = pose.grab;
+      const { loose, swing, recovery, flail } = pose.grab;
       for (const side of [-1, 1]) {
         const bend = loose * (side === -1 ? 1 : .60);
         const joints = [[side * 10, -32], [side * mix(16, 27, bend), -17 + swing * side * 8],
           [side * mix(20, 37, bend), -3 - bend * 10 - swing * side * 8]];
+        if (flail) bendGrabLimb(joints, side === flail.direction ? flail.leadingLeg : flail.trailingLeg);
         if (recovery) {
           const groundedKnee = side === recovery.direction;
           const kneeHeight = groundedKnee ? mix(-6, -17, recovery.rise) : -19;
@@ -260,11 +313,12 @@ export function combatArt(canvas, beast, reducedMotion) {
     for (const [side, lift] of [[-1, leftLift], [1, rightLift]]) {
       const joints = arm(side, lift);
       if (pose.grab) {
-        const { loose, swing, recovery } = pose.grab;
+        const { loose, swing, recovery, flail } = pose.grab;
         joints[1][0] += side * 8 * loose;
         joints[1][1] -= (9 + side * swing * 12) * loose;
         joints[2][0] += side * (10 + swing * 5) * loose;
         joints[2][1] -= (17 - side * swing * 16) * loose;
+        if (flail) bendGrabLimb(joints, side === flail.direction ? flail.leadingArm : flail.trailingArm);
         if (side === recovery?.direction) {
           plantGrabJoint(joints[1], side * 39, -22, pose.grab, recovery.brace);
           plantGrabJoint(joints[2], side * 49, -6, pose.grab, recovery.brace);
@@ -282,9 +336,16 @@ export function combatArt(canvas, beast, reducedMotion) {
     polygon(shade, [[-15,-37],[15,-37],[12,-31],[-12,-31]]);
     polygon('#4b416f', [[0,-61],[9,-54],[0,-44],[-9,-54]]);
     polygon('#e8ff75', [[0,-58],[5,-54],[0,-48],[-5,-54]]);
+    ctx.save();
+    if (pose.grab?.flail) {
+      ctx.translate(0, -71);
+      ctx.rotate(pose.grab.flail.head);
+      ctx.translate(0, 71);
+    }
     polygon('#171326', [[-17,-86],[-11,-94],[11,-94],[17,-86],[16,-74],[10,-68],[-10,-68],[-16,-74]]);
     polygon(helmet, [[-13,-85],[-9,-90],[9,-90],[13,-85],[12,-76],[8,-72],[-8,-72],[-12,-76]]);
     polygon('#e8ff75', [[-2,-89],[2,-89],[2,-75],[-2,-75]]);
+    ctx.restore();
     practiceEffects.drawMark(pose.marks);
     practiceEffects.drawRangerStatus(pose);
     if (beamWindUp) {
