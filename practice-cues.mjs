@@ -23,7 +23,7 @@ function trace(points, progress, mix) {
 }
 
 /** Bind the Training wind-ups and shared canvas shapes. */
-export function createPracticeCues(ctx, reducedMotion, { line, polygon, mix, energySlash }) {
+export function createPracticeCues(ctx, reducedMotion, { line, polygon, mix }) {
   const shadowArm = createPortalArms(ctx, { line, mix });
   /** Paint an ellipse in scene coordinates. */
   function oval(x, y, rx, ry, color) {
@@ -233,6 +233,86 @@ export function createPracticeCues(ctx, reducedMotion, { line, polygon, mix, ene
     shadowArm(portalOrigin(scene, side), tip, scene.scale, opening, .22);
   }
 
+  /** Keep the arm on the left and let the blade reach the Ranger from above. */
+  function katanaPose(scene, raise, swing) {
+    const { x, floor, scale: s } = scene;
+    return {
+      x: x + mix(mix(-123, -73, raise), -45, swing) * s,
+      y: floor - mix(mix(170, 224, raise), 167, swing) * s,
+      angle: mix(mix(-2.06, -1.10, raise), 1.17, swing),
+    };
+  }
+
+  /** Paint a curved steel blade, wrapped handle, and short guard at the shadow fist. */
+  function drawKatana(scene, pose, opacity) {
+    const { x, floor, scale: s } = scene;
+    const origin = [x - 143 * s, floor - 174 * s];
+    const fistAngle = pose.angle - .18;
+    const wrist = [pose.x - 8 * Math.cos(fistAngle) * s, pose.y - 8 * Math.sin(fistAngle) * s];
+    const armAngle = Math.atan2(wrist[1] - origin[1], wrist[0] - origin[0]);
+    const flex = fistAngle - armAngle;
+
+    ctx.save();
+    ctx.globalAlpha *= opacity;
+    ctx.save();
+    ctx.translate(pose.x, pose.y);
+    ctx.rotate(pose.angle);
+    ctx.scale(s, s);
+    line([[-26, 0], [15, 0]], '#161124', 11);
+    line([[-26, 0], [14, 0]], '#8954a3', 7);
+    for (const grip of [-23, -15, -7, 1]) line([[grip, -3], [grip + 5, 3]], '#e8b8f2', 1.8);
+    line([[12, -9], [12, 9]], '#24172b', 7);
+    line([[12, -8], [12, 8]], gold, 3.5);
+
+    ctx.beginPath();
+    ctx.moveTo(17, -4);
+    ctx.quadraticCurveTo(78, -8, 116, 0);
+    ctx.quadraticCurveTo(97, 7, 17, 4);
+    ctx.closePath();
+    ctx.fillStyle = '#91b5d7';
+    ctx.fill();
+    ctx.lineWidth = 2.5;
+    ctx.strokeStyle = '#201a37';
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(18, 2);
+    ctx.quadraticCurveTo(80, 4, 113, 0);
+    ctx.strokeStyle = '#e9faff';
+    ctx.lineWidth = 2.8;
+    ctx.stroke();
+    ctx.restore();
+
+    shadowArm(origin, wrist, s, 1, 0, true, Math.atan2(Math.sin(flex), Math.cos(flex)));
+    ctx.restore();
+  }
+
+  /** Raise the blade, briefly hold it high, then bring its edge down into contact. */
+  function katanaTell(scene, progress) {
+    const still = reducedMotion.matches;
+    const raise = still ? 1 : 1 - (1 - Math.min(1, progress / .50)) ** 2;
+    const swing = still ? 0 : (Math.max(0, progress - .77) / .23) ** 1.7;
+    const opacity = still ? 1 : Math.min(1, progress * 5);
+    if (swing > .02) {
+      const from = katanaPose(scene, 1, Math.max(0, swing - .13));
+      const to = katanaPose(scene, 1, swing);
+      const point = (pose, reach) => [pose.x + Math.cos(pose.angle) * reach * scene.scale,
+        pose.y + Math.sin(pose.angle) * reach * scene.scale];
+      polygon('#8cdcff50', [point(from, 38), point(from, 113), point(to, 116), point(to, 44)]);
+    }
+    drawKatana(scene, katanaPose(scene, raise, swing), opacity);
+  }
+
+  /** Recoil from a guard or follow through before pulling the sword back. */
+  function katanaImpact(scene, elapsed, block) {
+    const still = reducedMotion.matches;
+    const recovery = still ? 0 : Math.max(0, (elapsed - 95) / 260);
+    if (recovery >= 1) return;
+    const settle = still ? 0 : Math.min(1, elapsed / 95);
+    const pose = katanaPose(scene, 1 - recovery, 1 - recovery);
+    pose.angle += block ? -.30 * settle * (1 - recovery) : .18 * settle * (1 - recovery);
+    drawKatana(scene, pose, 1 - recovery);
+  }
+
   /** Pull back a closed fist, then drive its knuckles to the contact point. */
   function counterPunch(scene, contact, extension, opening = 1) {
     const { scale } = scene;
@@ -318,12 +398,9 @@ export function createPracticeCues(ctx, reducedMotion, { line, polygon, mix, ene
           line([[px, y + 14*s],[px, y+26*s]], gold, 5 * s);
         }
         break;
-      case 'slash': {
-        const tip = [center - w * mix(.32,.57,lift), y - 7 * s];
-        portalLimb(scene, -1, tip, lift);
-        if (lift > .45) energySlash(tip[0], tip[1] + 13*s, .40*s, .55, true);
+      case 'slash':
+        katanaTell(scene, p);
         break;
-      }
       case 'counter':
         if (phase === 'tell') {
           // Grow from a visible outline and hold the finished shield for the stance.
@@ -486,5 +563,5 @@ export function createPracticeCues(ctx, reducedMotion, { line, polygon, mix, ene
   }
 
   return { oval, ring, mark, needleOrigin, needleDrill, meteor, meteorRadius, meteorHoldY, meteorArms, grabArm, kite,
-    swirl, heart, heartPosition, web, portalLimb, counterPunch, counterShield, breakableShotPoint, drawTell, smoke };
+    swirl, heart, heartPosition, web, portalLimb, counterPunch, counterShield, katanaImpact, breakableShotPoint, drawTell, smoke };
 }

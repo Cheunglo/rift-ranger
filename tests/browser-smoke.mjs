@@ -249,6 +249,45 @@ test('a boss hit flashes while the Flame Breath warning stays active', { timeout
   assert.equal(await healthPulse(health), 0);
 });
 
+test('Basic Slash brings the katana down into a block and banks a Powerwave', { timeout: 20000 }, async t => {
+  const page = await openGame(t);
+  await page.clock.install();
+  await page.locator('#training').click();
+  await page.locator('#keyboard').click();
+  await page.locator('#training-move').selectOption('slash');
+  await page.locator('#training-add-move').click();
+  const now = await page.evaluate(() => Date.now());
+  await page.clock.pauseAt(now + 100);
+  await page.locator('#training-run-queue').click();
+  const canvas = page.locator('#combat-fx');
+  async function bladeEdgeY() {
+    return canvas.evaluate(canvas => {
+      const ctx = canvas.getContext('2d');
+      const { width, height } = canvas;
+      const { data } = ctx.getImageData(0, 0, width, height);
+      let pixels = 0;
+      let sum = 0;
+      for (let index = 0; index < data.length; index += 4) {
+        if (data[index] !== 233 || data[index + 1] !== 250 || data[index + 2] !== 255 ||
+            data[index + 3] < 245) continue;
+        pixels++;
+        sum += Math.floor(index / 4 / width);
+      }
+      return pixels > 15 ? sum / pixels / height : null;
+    });
+  }
+  await page.clock.runFor(550);
+  const raised = await bladeEdgeY();
+  await page.keyboard.down('s');
+  await page.clock.runFor(340);
+  const lowered = await bladeEdgeY();
+  await page.keyboard.up('s');
+  assert(raised !== null && lowered !== null && lowered > raised + .15,
+    'Katana edge should move down from the raised pose: ' + raised + ', ' + lowered);
+  assert.equal(await page.locator('#player').getAttribute('value'), '100');
+  assert.match(await page.locator('#power-stock').textContent(), /Powerwaves: 1/);
+});
+
 test('the Grab escape prompt shows inputs remaining even with boss warnings hidden', { timeout: 20000 }, async t => {
   const page = await openGame(t, { viewport: { width: 1024, height: 650 } });
   await page.clock.install();

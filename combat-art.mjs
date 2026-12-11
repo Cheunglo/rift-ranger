@@ -1,5 +1,5 @@
-import { createPracticeCues } from './practice-cues.mjs?v=99';
-import { createPracticeEffects, grabImpactDuration, poisonCoatDuration, poisonShieldDuration } from './practice-effects.mjs?v=98';
+import { createPracticeCues } from './practice-cues.mjs?v=100';
+import { createPracticeEffects, grabImpactDuration, poisonCoatDuration, poisonShieldDuration } from './practice-effects.mjs?v=99';
 import { grabLift, grabTiming } from './practice-moves.mjs?v=98';
 import { bossEffectDurations, createBossEffects } from './boss-effects.mjs?v=89';
 
@@ -38,7 +38,7 @@ export function combatArt(canvas, beast, reducedMotion) {
     ctx.stroke();
   }
 
-  const primitives = { line, polygon, mix, energySlash };
+  const primitives = { line, polygon, mix };
   const bossEffects = createBossEffects(ctx, reducedMotion, primitives);
   const cues = createPracticeCues(ctx, reducedMotion, primitives);
   const practiceEffects = createPracticeEffects(ctx, reducedMotion, primitives, cues);
@@ -320,12 +320,12 @@ export function combatArt(canvas, beast, reducedMotion) {
     }
   }
 
-  /** Draw the two-layer energy crescent shared by Ranger and boss slashes. */
-  function energySlash(x, y, scale, angle = -.55, mirrored = false) {
+  /** Draw the Ranger's two-layer energy crescent. */
+  function energySlash(x, y, scale) {
     ctx.save();
     ctx.translate(x, y);
-    ctx.rotate(angle);
-    ctx.scale(mirrored ? -scale : scale, scale);
+    ctx.rotate(-.55);
+    ctx.scale(scale, scale);
     polygon('#a5ecff70', [[-68,21],[-24,-15],[36,-25],[68,-14],[17,-8],[-23,10],[-49,28]]);
     polygon('#e2fbff', [[-51,18],[-12,-13],[43,-22],[66,-14],[21,-9],[-13,5]]);
     ctx.restore();

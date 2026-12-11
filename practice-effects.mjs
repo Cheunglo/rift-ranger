@@ -9,9 +9,9 @@ export const poisonCoatDuration = 1320;
 export const grabImpactDuration = 1100;
 
 /** Bind release and persistent status artwork to the shared arena canvas. */
-export function createPracticeEffects(ctx, reducedMotion, { line, polygon, mix, energySlash }, cues) {
+export function createPracticeEffects(ctx, reducedMotion, { line, polygon, mix }, cues) {
   const { oval, ring, mark, needleOrigin, needleDrill, meteor, meteorRadius, meteorHoldY, meteorArms, grabArm,
-    heart, heartPosition, swirl, web, portalLimb, counterPunch, counterShield, breakableShotPoint } = cues;
+    heart, heartPosition, swirl, web, portalLimb, counterPunch, counterShield, katanaImpact, breakableShotPoint } = cues;
 
   /** Scatter short-lived fragments from a contact point. */
   function scatter(x, y, p, scale, colors, count = 9) {
@@ -323,14 +323,14 @@ export function createPracticeEffects(ctx, reducedMotion, { line, polygon, mix, 
         break;
       }
       case 'slash': {
-        const travel = reducedMotion.matches ? 1 : Math.min(1, elapsed / 350);
-        const startX = target.x - boss.width * .57;
-        const startY = target.y + 6*s;
-        if (!scene.bossObscured && p < .52) {
-          portalLimb(scene, -1, [target.x + boss.width*.39, target.y + 31*s], 1 - p);
+        if (!scene.bossObscured) katanaImpact(scene, elapsed, block);
+        const contact = floor - 59 * s;
+        if (block) {
+          ring(scene.x, contact, (12 + p * 26) * s, (6 + p * 12) * s, ice, 3);
+          scatter(scene.x, contact, p, s, [ice, '#f4ffff', gold], 7);
+        } else if (p < .55) {
+          scatter(scene.x, contact, p * 1.8, s, ['#ffcf9a', '#fff0c5'], 4);
         }
-        energySlash(mix(startX, x, travel), mix(startY, y, travel), s, .55, true);
-        if (block && travel === 1) scatter(x, y, p - .6, s, [ice, '#e2fbff'], 7);
         break;
       }
       case 'counter':
