@@ -6,7 +6,7 @@ import {
 } from './battle-hud.mjs?v=79';
 import { attackTell } from './boss-attacks.mjs?v=97';
 import { paintBoss } from './boss-bodies.mjs?v=82';
-import { combatArt } from './combat-art.mjs?v=104';
+import { combatArt } from './combat-art.mjs?v=105';
 import { createRangerColorPicker } from './ranger-colors.mjs?v=77';
 import { lessons } from './tutorial.mjs?v=77';
 

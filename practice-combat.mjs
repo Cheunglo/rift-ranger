@@ -204,6 +204,7 @@ export function createPracticeCombat(round, combat) {
         break;
       }
       case 'aftershock':
+        if (!guard) round.playerFall = { kind: 'aftershock', now, side: name === 'tell' ? 1 : -1 };
         strike(move, now, guard, { detail: name });
         if (name === 'tell') return phase('second', now, 800, { message: 'Second pulse · hold or raise Block' });
         break;

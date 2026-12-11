@@ -389,9 +389,15 @@ test('the delayed Aftershock pulse, Counter retaliation and Reflect return have 
   round.advance(1060);
   round.advance(80);
   assert.equal(round.state.hp.player, 91);
+  const fall = round.state.playerFall;
+  assert.equal(fall.kind, 'aftershock');
   round.hold('guard', 850);
   assert.equal(round.state.hp.player, 91);
   assert.equal(round.state.powerCharges, 1);
+  assert.equal(round.state.playerFall, fall);
+  const pulses = round.impacts.filter(({ detail }) => detail?.kind === 'aftershock');
+  assert.deepEqual(pulses.map(({ detail }) => detail.outcome), ['hit', 'block']);
+  assert.equal(pulses[1].now - pulses[0].now, 800);
   round.queue('counter');
   round.hold('basic');
   assert.equal(round.state.hp.enemy, 100);

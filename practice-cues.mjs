@@ -352,6 +352,81 @@ export function createPracticeCues(ctx, reducedMotion, { line, polygon, mix }) {
     ctx.restore();
   }
 
+  /** Build a foaming swell in perspective, then let it spread into a low wash. */
+  function aftershockSwell(scene, travel, strength, wash = 0) {
+    const { x, floor, scale: s, boss, width } = scene;
+    const source = Math.min(boss.y + boss.height, floor - 74 * s);
+    const y = mix(source, floor - 6 * s, travel);
+    const breadth = Math.min(width * .43, mix(89, 164, travel) * s * (1 + wash * .30));
+    const height = mix(21, 68, travel) * s * strength * (1 - wash * .85);
+    ctx.save();
+    ctx.globalAlpha *= Math.min(1, strength * 1.55) * (1 - wash) ** 1.35;
+    oval(x, y, breadth, mix(5, 12, travel) * s, '#21548185');
+
+    ctx.translate(x, y);
+    ctx.scale(breadth, height);
+    ctx.beginPath();
+    ctx.moveTo(-1, .07);
+    ctx.bezierCurveTo(-.84, -.25, -.69, -.20, -.53, -.52);
+    ctx.bezierCurveTo(-.43, -.83, -.21, -.82, -.12, -.62);
+    ctx.bezierCurveTo(.01, -.68, .03, -1.03, .25, -1.04);
+    ctx.bezierCurveTo(.41, -1.10, .56, -.94, .52, -.78);
+    ctx.bezierCurveTo(.66, -.68, .78, -.39, 1, .07);
+    ctx.quadraticCurveTo(.36, .43, -.19, .31);
+    ctx.quadraticCurveTo(-.68, .35, -1, .07);
+    ctx.fillStyle = '#24658b';
+    ctx.fill();
+
+    ctx.beginPath();
+    ctx.moveTo(-.91, .04);
+    ctx.bezierCurveTo(-.70, -.11, -.67, -.31, -.48, -.46);
+    ctx.bezierCurveTo(-.35, -.57, -.25, -.65, -.14, -.39);
+    ctx.bezierCurveTo(.02, -.37, .10, -.85, .29, -.86);
+    ctx.bezierCurveTo(.45, -.89, .37, -.53, .55, -.55);
+    ctx.bezierCurveTo(.75, -.45, .79, -.07, .94, .08);
+    ctx.quadraticCurveTo(.26, .19, -.33, .18);
+    ctx.closePath();
+    const face = ctx.createLinearGradient(0, -.92, 0, .28);
+    face.addColorStop(0, '#63d4e6');
+    face.addColorStop(.55, '#3296b5');
+    face.addColorStop(1, '#1d5c89');
+    ctx.fillStyle = face;
+    ctx.fill();
+
+    ctx.beginPath();
+    ctx.moveTo(.19, -.53);
+    ctx.bezierCurveTo(.32, -.86, .50, -.86, .53, -.66);
+    ctx.bezierCurveTo(.40, -.76, .31, -.62, .35, -.53);
+    ctx.bezierCurveTo(.38, -.46, .49, -.48, .54, -.44);
+    ctx.bezierCurveTo(.39, -.38, .24, -.40, .19, -.53);
+    ctx.fillStyle = '#205b87';
+    ctx.fill();
+
+    ctx.beginPath();
+    ctx.moveTo(-.58, -.47);
+    ctx.bezierCurveTo(-.45, -.76, -.23, -.88, -.12, -.60);
+    ctx.bezierCurveTo(-.23, -.67, -.30, -.44, -.39, -.49);
+    ctx.quadraticCurveTo(-.48, -.54, -.58, -.47);
+    ctx.moveTo(-.06, -.54);
+    ctx.bezierCurveTo(.02, -.66, .08, -1.07, .27, -1.07);
+    ctx.bezierCurveTo(.41, -1.11, .53, -.98, .54, -.80);
+    ctx.bezierCurveTo(.43, -.99, .39, -.76, .31, -.82);
+    ctx.bezierCurveTo(.18, -.89, .12, -.52, -.06, -.54);
+    ctx.fillStyle = '#c8f8ff';
+    ctx.fill();
+    ctx.restore();
+
+    ctx.save();
+    ctx.globalAlpha *= Math.min(1, strength * 1.55) * (1 - wash);
+    for (const [across, up, size] of [[-.60, .56, 2], [-.42, .91, 2.8], [-.23, .78, 1.5],
+      [.11, .91, 1.8], [.23, 1.22, 2.9], [.37, 1.20, 2], [.59, .81, 2.5], [.72, .55, 1.5]]) {
+      const dx = across * breadth * (1 + wash * .24);
+      const dy = up * height + wash * 12 * s;
+      oval(x + dx, y - dy, size * s, size * .58 * s, '#a6eaff');
+    }
+    ctx.restore();
+  }
+
   /** Pull back a closed fist, then drive its knuckles to the contact point. */
   function counterPunch(scene, contact, extension, opening = 1) {
     const { scale } = scene;
@@ -419,16 +494,24 @@ export function createPracticeCues(ctx, reducedMotion, { line, polygon, mix }) {
         }
         break;
       }
-      case 'aftershock':
+      case 'aftershock': {
         if (phase === 'tell') {
-          portalLimb(scene, -1, lifted, lift);
-          portalLimb(scene, 1, raised, lift);
+          const slam = still ? 0 : Math.min(1, Math.max(0, (p - .52) / .17)) ** 1.6;
+          for (const [side, hand] of [[-1, lifted], [1, raised]]) {
+            portalLimb(scene, side, [hand[0], mix(hand[1], front - 7 * s, slam)], lift);
+          }
         } else {
-          portalLimb(scene, -1, [lifted[0], front - 7]);
-          portalLimb(scene, 1, [raised[0], front - 7]);
-          line([[center - w*.7,front],[center-w*.22,front+8],[center,front-5],[center+w*.18,front+7],[center+w*.7,front]], '#f59664', 2 + p * 3);
+          portalLimb(scene, -1, [lifted[0], front - 7 * s]);
+          portalLimb(scene, 1, [raised[0], front - 7 * s]);
         }
+        const first = phase === 'tell';
+        const gatherAt = first ? .53 : .18;
+        const rollAt = first ? .69 : .57;
+        const fill = still ? 1 : Math.min(1, Math.max(0, (p - gatherAt) / (rollAt - gatherAt)));
+        const travel = still ? .46 : (Math.max(0, p - rollAt) / (1 - rollAt)) ** 1.13;
+        if (fill > 0) aftershockSwell(scene, travel, fill * (first ? .83 : 1.06));
         break;
+      }
       case 'rapid':
         portalLimb(scene, -1, [lifted[0], y + 12 * s], lift);
         portalLimb(scene, 1, [raised[0], y + 12 * s], lift);
@@ -602,5 +685,6 @@ export function createPracticeCues(ctx, reducedMotion, { line, polygon, mix }) {
   }
 
   return { oval, ring, mark, needleOrigin, needleDrill, meteor, meteorRadius, meteorHoldY, meteorArms, grabArm, kite,
-    swirl, heart, heartPosition, web, portalLimb, counterPunch, counterShield, katanaImpact, katanaShards, breakableShotPoint, drawTell, smoke };
+    swirl, heart, heartPosition, web, portalLimb, counterPunch, counterShield, katanaImpact, katanaShards, breakableShotPoint,
+    aftershockSwell, drawTell, smoke };
 }

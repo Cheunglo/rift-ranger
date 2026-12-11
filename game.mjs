@@ -1,10 +1,10 @@
 // Connects the game modules and advances the active session once per frame.
 import { mobileControls } from './battle-hud.mjs?v=79';
-import { createBattleView } from './battle-view.mjs?v=105';
+import { createBattleView } from './battle-view.mjs?v=106';
 import { parseFightId } from './boss-fights.mjs?v=100';
 import { createCameraSession } from './camera-session.mjs?v=74';
 import { createGameMenu } from './game-menu.mjs?v=101';
-import { createGameSessions } from './game-sessions.mjs?v=101';
+import { createGameSessions } from './game-sessions.mjs?v=102';
 import { bindCombatInputs } from './mobile-controls.mjs?v=75';
 
 const defaultFight = parseFightId('RR1-R-LFS-SPL');

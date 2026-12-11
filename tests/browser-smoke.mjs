@@ -218,6 +218,55 @@ test('Flame Breath pulses the armour on contact and on each Burn tick', { timeou
   }
 });
 
+test('a blocked eye laser spreads across a head-to-floor shield on mobile', { timeout: 20000 }, async t => {
+  const page = await openGame(t, { viewport: { width: 390, height: 770 }, hasTouch: true });
+  await page.clock.install();
+  await page.locator('#training').click();
+  await page.locator('#mobile').click();
+  await page.locator('#training-move').selectOption('laser');
+  await page.locator('#training-add-move').click();
+  await page.locator('#combat-fx').evaluate(canvas => {
+    const ctx = canvas.getContext('2d');
+    const strokeRect = ctx.strokeRect.bind(ctx);
+    const gradient = ctx.createRadialGradient.bind(ctx);
+    window.shieldDraws = [];
+    window.fanDraws = [];
+    ctx.strokeRect = (x, y, width, height) => {
+      window.shieldDraws.push({ x, y, width, height });
+      strokeRect(x, y, width, height);
+    };
+    ctx.createRadialGradient = (...args) => {
+      if (args.slice(0, 5).every(value => value === 0)) {
+        const transform = ctx.getTransform();
+        window.fanDraws.push({ x: transform.e, y: transform.f });
+      }
+      return gradient(...args);
+    };
+  });
+  const now = await page.evaluate(() => Date.now());
+  await page.clock.pauseAt(now + 50);
+  await page.locator('#training-run-queue').click();
+  await page.clock.runFor(2660);
+  await page.keyboard.down('s');
+  await page.clock.runFor(440);
+  const impact = await page.locator('#combat-fx').evaluate(canvas => {
+    const { width, height } = canvas.getBoundingClientRect();
+    return { width, height, glass: window.shieldDraws.at(-1), fans: window.fanDraws.slice(-2) };
+  });
+  await page.keyboard.up('s');
+  const { width, height, glass, fans } = impact;
+  const floor = height * .95;
+  const scale = Math.min(1.3, width / 500, height / 420);
+  assert(glass);
+  assert(Math.abs(glass.x + glass.width / 2 - width / 2) < 1);
+  assert(glass.y < floor - 94 * scale && glass.y + glass.height >= floor);
+  assert.equal(fans.length, 2);
+  assert(fans.every(({ x, y }) => x > glass.x && x < glass.x + glass.width && y > glass.y && y < floor));
+  assert(fans[0].x < width / 2 && fans[1].x > width / 2);
+  assert.equal(await page.locator('#player').getAttribute('value'), '100');
+  assert.match(await page.locator('#power-stock').textContent(), /Powerwaves: 1/);
+});
+
 test('a boss hit flashes while the Flame Breath warning stays active', { timeout: 20000 }, async t => {
   const page = await openGame(t, { viewport: { width: 1280, height: 720 } });
   await page.clock.install();

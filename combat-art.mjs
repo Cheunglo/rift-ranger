@@ -1,7 +1,7 @@
-import { createPracticeCues } from './practice-cues.mjs?v=102';
-import { createPracticeEffects, grabImpactDuration, poisonCoatDuration, poisonShieldDuration } from './practice-effects.mjs?v=101';
+import { createPracticeCues } from './practice-cues.mjs?v=103';
+import { createPracticeEffects, grabImpactDuration, poisonCoatDuration, poisonShieldDuration } from './practice-effects.mjs?v=102';
 import { grabLift, grabTiming } from './practice-moves.mjs?v=98';
-import { bossEffectDurations, createBossEffects } from './boss-effects.mjs?v=89';
+import { bossEffectDurations, createBossEffects } from './boss-effects.mjs?v=90';
 
 const grabThrowTilt = [0, .33, .94, 1.84, 1.54];
 const grabThrowJoints = {
@@ -192,8 +192,12 @@ export function combatArt(canvas, beast, reducedMotion) {
     if (fall?.kind !== 'grab' || acting) return null;
     const elapsed = now - fall.now;
     if (elapsed >= (still ? 220 : 690)) return null;
+    return floorRecovery(elapsed, -fall.side, still);
+  }
+
+  /** Push up from the floor following a throw or a wave hit. */
+  function floorRecovery(elapsed, direction, still) {
     const progress = still ? 0 : elapsed / 690;
-    const direction = -fall.side;
     const roll = easeBetween(progress, .12, .56);
     const rise = easeBetween(progress, .57, 1);
     const rebound = still ? 0 : Math.sin(Math.PI * Math.min(1, elapsed / 135));
@@ -211,6 +215,28 @@ export function combatArt(canvas, beast, reducedMotion) {
     };
   }
 
+  /** Let a missed Aftershock tip and push the Ranger over before they stand again. */
+  function aftershockPose(fall, now, acting) {
+    if (fall?.kind !== 'aftershock') return null;
+    const elapsed = now - fall.now;
+    const direction = fall.side;
+    if (reducedMotion.matches) return elapsed < 220 ? floorRecovery(0, direction, true) : null;
+    if (elapsed >= 735 || (acting && elapsed >= 230)) return null;
+    if (elapsed >= 190) {
+      const recovery = floorRecovery((elapsed - 190) * 1.26, direction, false);
+      recovery.slide = direction * 23 * (1 - easeBetween(elapsed, 330, 735));
+      return recovery;
+    }
+    const drive = easeBetween(elapsed, 0, 190);
+    return {
+      slide: direction * 23 * drive,
+      lift: -13 * drive + 7 * Math.sin(Math.PI * drive),
+      tilt: direction * grabThrowTilt.at(-1) * drive,
+      loose: drive, swing: -drive,
+      flail: grabFlail(drive, direction),
+    };
+  }
+
   /** Rotate each limb segment around its joint, optionally using the resting lengths. */
   function bendGrabLimb(joints, [upper, lower], lengths) {
     const [root, joint, tip] = joints;
@@ -225,6 +251,7 @@ export function combatArt(canvas, beast, reducedMotion) {
 
   /** Blend a joint toward a floor-relative point in the tilted Ranger's local space. */
   function plantGrabJoint(joint, x, y, grab, weight) {
+    x -= grab.slide ?? 0;
     const down = y + grab.lift + 34;
     const cos = Math.cos(grab.tilt);
     const sin = Math.sin(grab.tilt);
@@ -274,7 +301,7 @@ export function combatArt(canvas, beast, reducedMotion) {
     const light = pulseTint(suit.light, suit.pulse, tint);
     const shade = pulseTint(suit.shade, suit.pulse, tint);
     ctx.save();
-    ctx.translate(scene.x, scene.floor);
+    ctx.translate(scene.x + (pose.grab?.slide ?? 0) * scene.scale, scene.floor);
     ctx.scale(scene.scale, scene.scale);
     ctx.fillStyle = '#140e24a0';
     ctx.beginPath();
@@ -378,11 +405,17 @@ export function combatArt(canvas, beast, reducedMotion) {
   /** Outline the guard and show spreading cracks as its hold runs out. */
   function shield(box, remaining = 1) {
     const { x, y, width, height } = box;
-    ctx.fillStyle = '#75edff25';
+    const glass = ctx.createLinearGradient(x, y, x + width, y + height);
+    glass.addColorStop(0, '#a5f1ff42');
+    glass.addColorStop(.44, '#75d8ff14');
+    glass.addColorStop(1, '#68d0ff36');
+    ctx.fillStyle = glass;
     ctx.fillRect(x, y, width, height);
-    ctx.strokeStyle = '#8cefffde';
-    ctx.lineWidth = 2;
+    ctx.strokeStyle = '#9cecffbb';
+    ctx.lineWidth = 1.7;
     ctx.strokeRect(x, y, width, height);
+    line([[x, y + height], [x + width, y + height]], '#dcfcff', 3);
+    polygon('#ddf8ff1e', [[x, y], [x + width * .34, y], [x + width * .09, y + height], [x, y + height]]);
     for (const corner of [x, x + width]) {
       const inward = corner === x ? 1 : -1;
       line([[corner, y + 18], [corner, y], [corner + inward * 18, y]], '#dcfcff', 3);
@@ -399,6 +432,24 @@ export function combatArt(canvas, beast, reducedMotion) {
       line([[.62, .76], [.74, .69], [.78, .56], [.89, .51]].map(point), '#d8fbff', 2);
       line([[.45, .85], [.34, .91], [.26, .82], [.12, .79]].map(point), '#d8fbff', 2);
     }
+  }
+
+  /** Some impacts cling to or break against the foreground shield. */
+  function shieldContact(effect) {
+    if (effect.kind === 'laser') return effect.strength === true;
+    if (effect.kind !== 'practice') return false;
+    const { kind, outcome } = effect.strength;
+    return (outcome === 'block' || outcome === 'return-block') && kind !== 'grab' && kind !== 'slash';
+  }
+
+  function drawFrameEffect(scene, now, effect) {
+    const elapsed = now - effect.now;
+    ctx.globalAlpha = Math.min(1, (effect.lifetime - elapsed) / 130);
+    if (effect.kind === 'basic') slash(scene, elapsed);
+    else if (effect.kind === 'power') ripples(scene, elapsed);
+    else if (effect.kind === 'heal') heal(scene, elapsed);
+    else if (effect.kind === 'practice') practiceEffects.drawImpact(scene, elapsed, effect.strength);
+    else bossEffects.drawEffect(scene, elapsed, effect);
   }
 
   /** Draw the Ranger's two-layer energy crescent. */
@@ -586,12 +637,14 @@ export function combatArt(canvas, beast, reducedMotion) {
       /** Project a normalized boss anchor into the effects canvas. */
       const point = ([x, y]) => [spriteX + x * bounds.width, spriteY + y * bounds.height];
       const [targetX, targetY] = point(anchors.target);
-      const guardBox = { x: boss.x - 6, y: boss.y - 4, width: boss.width + 12, height: boss.height + 4 };
+      const scale = Math.min(1.3, rect.width / 500, rect.height / 420);
+      const floor = rect.height * .95;
+      const guardBox = { x: rect.width * .5 - 53 * scale, y: floor - 112 * scale, width: 106 * scale, height: 114 * scale };
       const scene = {
-        width: rect.width, height: rect.height, x: rect.width * .5, floor: rect.height * .95,
+        width: rect.width, height: rect.height, x: rect.width * .5, floor,
         bossObscured: practice?.smoke === 4,
         sprite: { x: spriteX, y: spriteY, width: bounds.width, height: bounds.height },
-        scale: Math.min(1.3, rect.width / 500, rect.height / 420),
+        scale,
         boss, guardBox,
         guardCenter: [guardBox.x + guardBox.width / 2, guardBox.y + guardBox.height / 2],
         eyes: anchors.eyes.map(point), mouth: point(anchors.mouth), target: { x: targetX, y: targetY },
@@ -610,7 +663,8 @@ export function combatArt(canvas, beast, reducedMotion) {
       const tugAction = struggle?.strength.detail?.action;
       const cue = practice?.cue;
       const heldMeteor = cue?.kind === 'meteor' && cue.phase === 'held';
-      const grab = grabPose(cue, practice?.fall, now, left || right || beamWindUp || beamStrength > 0);
+      const acting = left || right || beamWindUp || beamStrength > 0;
+      const grab = grabPose(cue, practice?.fall, now, acting) ?? aftershockPose(practice?.fall, now, acting);
       const pose = {
         marks: practice?.marks, confusion: practice?.confusion ? now : 0, restraint: practice?.restraint,
         lift: grab?.lift ?? 0, grab,
@@ -638,7 +692,7 @@ export function combatArt(canvas, beast, reducedMotion) {
         }
         ctx.shadowBlur = 0;
       }
-      // Shield, beam and projectiles sit behind the foreground ranger.
+      // Projectiles approach behind the Ranger. Blocked impacts render on the glass.
       const releasedCue = cue?.phase === 'flight' || cue?.phase === 'approach' || cue?.phase === 'catch';
       if (!practice || practice.smoke < 4) {
         if (flame) bossEffects.fireball(scene, flame);
@@ -647,22 +701,11 @@ export function combatArt(canvas, beast, reducedMotion) {
       }
       if (practice?.smoke) cues.smoke(scene, practice.smoke, now);
       if (releasedCue) cues.drawTell(scene, cue, now);
-      const deflectedGrab = active.some(effect => effect.kind === 'practice' && effect.strength.kind === 'grab' &&
-        effect.strength.outcome === 'block');
-      if (guard && cue?.kind !== 'grab' && !deflectedGrab) shield(scene.guardBox, guardRemaining);
-      else if (!active.some(effect => effect.kind === 'guard-fatigue') &&
-          active.some(effect => (effect.kind === 'laser' || effect.kind === 'flame') && effect.strength)) shield(scene.guardBox);
       if (beamStrength > 0) beam(scene, beamStrength, beamStage);
       if (cue?.kind === 'grab' && cue.phase === 'throw') practiceEffects.grabWind(scene, grab, cue.progress);
       for (const effect of active) {
-        if (effect.coatsRanger || (guard && effect.kind === 'guard-fatigue')) continue;
-        const elapsed = now - effect.now;
-        ctx.globalAlpha = Math.min(1, (effect.lifetime - elapsed) / 130);
-        if (effect.kind === 'basic') slash(scene, elapsed);
-        else if (effect.kind === 'power') ripples(scene, elapsed);
-        else if (effect.kind === 'heal') heal(scene, elapsed);
-        else if (effect.kind === 'practice') practiceEffects.drawImpact(scene, elapsed, effect.strength);
-        else bossEffects.drawEffect(scene, elapsed, effect);
+        if (effect.coatsRanger || shieldContact(effect) || (guard && effect.kind === 'guard-fatigue')) continue;
+        drawFrameEffect(scene, now, effect);
       }
       ctx.globalAlpha = 1;
       // Keep the Grab arm behind the Ranger's sleeves while the fingers hold the waist.
@@ -679,6 +722,13 @@ export function combatArt(canvas, beast, reducedMotion) {
       } else if (practice?.poison) {
         practiceEffects.poison(scene, practice.poison, now, kneel);
       }
+      const blockedFlame = active.findLast(effect => effect.kind === 'flame' && effect.strength);
+      const shieldBroken = active.some(effect => effect.kind === 'guard-fatigue' || effect.kind === 'guard-break');
+      const lingeringContact = active.some(effect => shieldContact(effect) && now - effect.now < 250);
+      if (guard || (!shieldBroken && (blockedFlame || lingeringContact))) shield(scene.guardBox, guard ? guardRemaining : 1);
+      for (const effect of active) if (shieldContact(effect)) drawFrameEffect(scene, now, effect);
+      ctx.globalAlpha = 1;
+      if (blockedFlame) bossEffects.flameSpill(scene, now - blockedFlame.now);
       const katana = active.findLast(effect => effect.kind === 'practice' && effect.strength.kind === 'slash');
       if (katana) practiceEffects.katanaContact(scene, now - katana.now, katana.strength.outcome);
       ctx.restore();

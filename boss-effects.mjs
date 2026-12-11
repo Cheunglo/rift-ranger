@@ -49,13 +49,42 @@ export function createBossEffects(ctx, reducedMotion, { line, polygon, mix }) {
     }
   }
 
+  /** Flatten a blocked beam into a little fan of light across the glass. */
+  function laserFan(scene, x, y, angle, elapsed) {
+    const { guardBox: box, scale } = scene;
+    const spread = reducedMotion.matches ? 1 : Math.min(1, .42 + elapsed / 120);
+    const radius = 29 * scale * spread;
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(box.x, box.y, box.width, box.height);
+    ctx.clip();
+    ctx.translate(x, y);
+    ctx.rotate(angle);
+    ctx.scale(1, .54);
+    const glow = ctx.createRadialGradient(0, 0, 0, 0, 0, radius);
+    glow.addColorStop(0, '#fff2e9db');
+    glow.addColorStop(.36, '#ff7386a6');
+    glow.addColorStop(1, '#ff516400');
+    ctx.fillStyle = glow;
+    ctx.fillRect(-radius, -radius, radius * 2, radius * 2);
+    for (const side of [-1, 1]) {
+      line([[0, 0], [side * radius * .47, -radius * .09], [side * radius * .89, -radius * .24]], '#ffd4d878', 1.8);
+      line([[0, 0], [side * radius * .42, radius * .17], [side * radius * .74, radius * .47]], '#ff8d9a68', 1.3);
+    }
+    ctx.restore();
+  }
+
   /** Draw a paired eye shot ending at the shield or Ranger. */
-  function lasers(scene, blocked) {
+  function lasers(scene, blocked, elapsed) {
     scene.eyes.forEach(([x, y], i) => {
-      const [endX, endY] = blocked ? scene.guardCenter : [scene.x + (i ? 8 : -8), scene.floor - 62 * scene.scale];
+      const side = i ? 1 : -1;
+      const [center, contactY] = scene.guardCenter;
+      const endX = blocked ? center + side * scene.guardBox.width * .17 : scene.x + side * 8;
+      const endY = blocked ? contactY : scene.floor - 62 * scene.scale;
       line([[x, y], [endX, endY]], '#ff204e8e', 14);
       line([[x, y], [endX, endY]], '#ff3559', 7);
       line([[x, y], [endX, endY]], '#fff0eb', 2);
+      if (blocked) laserFan(scene, endX, endY, side * .28, elapsed);
     });
   }
 
@@ -93,7 +122,8 @@ export function createBossEffects(ctx, reducedMotion, { line, polygon, mix }) {
   /** Fan out a flame jet from the mouth to the shield or Ranger. */
   function flamethrower(scene, elapsed, blocked) {
     const [x, y] = scene.mouth;
-    const [endX, endY] = blocked ? scene.guardCenter : [scene.x, scene.floor - 30 * scene.scale];
+    const endX = scene.x;
+    const endY = blocked ? scene.guardBox.y + 3 * scene.scale : scene.floor - 30 * scene.scale;
     const dx = endX - x;
     const dy = endY - y;
     const still = reducedMotion.matches;
@@ -101,6 +131,11 @@ export function createBossEffects(ctx, reducedMotion, { line, polygon, mix }) {
     const distance = Math.hypot(dx, dy);
     const length = distance * reach;
     ctx.save();
+    if (blocked) {
+      ctx.beginPath();
+      ctx.rect(0, 0, scene.width, Math.max(0, endY + 2 * scene.scale));
+      ctx.clip();
+    }
     ctx.translate(x, y);
     ctx.rotate(Math.atan2(-dx, dy));
     ctx.scale(scene.scale * Math.min(1, Math.max(.50, distance / (72 * scene.scale))), 1);
@@ -128,15 +163,43 @@ export function createBossEffects(ctx, reducedMotion, { line, polygon, mix }) {
     ctx.restore();
   }
 
+  /** Roll stopped flames down the outside edges while the glass protects the center. */
+  function flameSpill(scene, elapsed) {
+    const { guardBox: box, scale: s } = scene;
+    const still = reducedMotion.matches;
+    const arrival = still ? 1 : Math.min(1, Math.max(0, (elapsed - 85) / 180));
+    if (!arrival) return;
+    ctx.save();
+    ctx.globalAlpha *= arrival * Math.min(1, (bossEffectDurations.flame - elapsed) / 140);
+    line([[box.x - 4 * s, box.y], [scene.x, box.y - 5 * s], [box.x + box.width + 4 * s, box.y]], '#ffbf64b0', 4 * s);
+    for (const side of [-1, 1]) {
+      const edge = side < 0 ? box.x : box.x + box.width;
+      const flicker = still ? 0 : Math.sin(elapsed / 42 + side) * 5;
+      ctx.save();
+      ctx.translate(edge, box.y);
+      ctx.scale(side * s, s);
+      ctx.beginPath();
+      ctx.rect(0, -16, 76, box.height / s + 16);
+      ctx.clip();
+      polygon('#ff5729b0', [[0,-6],[16,-13],[38,-5],[51+flicker,18],[38,12],[55,42],
+        [32,29],[34,63*arrival],[17,46*arrival],[10,65*arrival],[3,28],[0,16]]);
+      polygon('#ffbc4de6', [[0,-3],[16,-6],[29,3],[35+flicker,19],[23,13],[30,43*arrival],
+        [16,29*arrival],[11,44*arrival],[4,23],[0,10]]);
+      polygon('#fff1b4', [[0,-1],[12,-3],[19,4],[16,19*arrival],[8,12],[4,22*arrival],[0,8]]);
+      ctx.restore();
+    }
+    ctx.restore();
+  }
+
   /** Dispatch a timed boss impact effect from its recorded kind and outcome. */
   function drawEffect(scene, elapsed, { kind, strength }) {
     if (kind === 'shout') shoutWave(scene, elapsed, strength);
     else if (kind === 'flame') flamethrower(scene, elapsed, strength);
     else if (kind === 'guard-break' || kind === 'guard-fatigue') {
-      if (kind === 'guard-break' && elapsed < bossEffectDurations.laser) lasers(scene, true);
+      if (kind === 'guard-break' && elapsed < bossEffectDurations.laser) lasers(scene, true, elapsed);
       shatteredShield(scene, elapsed);
-    } else if (kind === 'laser') lasers(scene, strength);
+    } else if (kind === 'laser') lasers(scene, strength, elapsed);
   }
 
-  return { fireball, inhaleAir, drawEffect };
+  return { fireball, inhaleAir, drawEffect, flameSpill };
 }

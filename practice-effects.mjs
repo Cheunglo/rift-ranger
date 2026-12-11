@@ -11,7 +11,8 @@ export const grabImpactDuration = 1100;
 /** Bind release and persistent status artwork to the shared arena canvas. */
 export function createPracticeEffects(ctx, reducedMotion, { line, polygon, mix }, cues) {
   const { oval, ring, mark, needleOrigin, needleDrill, meteor, meteorRadius, meteorHoldY, meteorArms, grabArm,
-    heart, heartPosition, swirl, web, portalLimb, counterPunch, counterShield, katanaImpact, katanaShards, breakableShotPoint } = cues;
+    heart, heartPosition, swirl, web, portalLimb, counterPunch, counterShield, katanaImpact, katanaShards, breakableShotPoint,
+    aftershockSwell } = cues;
 
   /** Scatter short-lived fragments from a contact point. */
   function scatter(x, y, p, scale, colors, count = 9, facing = 1) {
@@ -54,6 +55,33 @@ export function createPracticeEffects(ctx, reducedMotion, { line, polygon, mix }
       polygon(i % 3 ? '#e5394f' : '#a11934', [
         [px - trail, py + trail * .28], [px + size, py - size * .52], [px + size * .45, py + size],
       ]);
+    }
+    ctx.restore();
+  }
+
+  /** Throw a sheet of foam up and around the glass after a blocked ground wave. */
+  function aftershockSplash(scene, elapsed) {
+    if (elapsed >= 340) return;
+    const { guardBox: box, scale: s } = scene;
+    const still = reducedMotion.matches;
+    const p = still ? .3 : elapsed / 340;
+    const floor = box.y + box.height;
+    const rise = Math.sin(Math.PI * Math.min(1, p * 1.35));
+    ctx.save();
+    ctx.globalAlpha *= Math.min(1, (1 - p) * 2);
+    line([[box.x, floor - 5 * s], [scene.x, floor - 12 * s], [box.x + box.width, floor - 5 * s]], '#b7f5ff95', 5 * s);
+    for (const side of [-1, 1]) {
+      const edge = side < 0 ? box.x : box.x + box.width;
+      const at = (out, up) => [edge + side * out * s, floor - up * s];
+      polygon('#65c7e6ba', [
+        at(-9, 7), at(-5, 20 + rise * 19), at(5, 34 + rise * 30), at(10, 23 + rise * 24),
+        at(24 + p * 26, 14 + rise * 8), at(19 + p * 32, 4), at(3, 6),
+      ]);
+      line([at(-5, 18), at(2, 26 + rise * 27), at(10, 18 + rise * 18), at(19 + p * 20, 9)], '#dafaff', 2.6 * s);
+      for (let i = 0; i < 6; i++) {
+        const [x, y] = at(3 + i * 4 + p * (9 + i * 4), 9 + rise * (28 + i % 3 * 13) - p * i);
+        oval(x, y, (2 + i % 3) * s, (1.4 + i % 2) * s, i % 2 ? '#d7faff' : '#8ce4fa');
+      }
     }
     ctx.restore();
   }
@@ -343,9 +371,9 @@ export function createPracticeEffects(ctx, reducedMotion, { line, polygon, mix }
         break;
       }
       case 'aftershock': {
-        const ground = block ? y : floor;
-        ring(x, mix(boss.y+boss.height, ground, flight), (18+p*81)*s, (3+p*12)*s, '#ffb07a', 5);
-        if (block) scatter(x,y,p,s,[ice,gold],6);
+        const wash = reducedMotion.matches ? .37 : Math.min(1, elapsed / 325);
+        if (block) aftershockSplash(scene, elapsed);
+        else if (wash < 1) aftershockSwell(scene, 1, detail === 'tell' ? .83 : 1.06, wash);
         break;
       }
       case 'rapid': {
