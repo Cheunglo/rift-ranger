@@ -6,7 +6,7 @@ import {
 } from './battle-hud.mjs?v=79';
 import { attackTell } from './boss-attacks.mjs?v=97';
 import { paintBoss } from './boss-bodies.mjs?v=82';
-import { combatArt } from './combat-art.mjs?v=97';
+import { combatArt } from './combat-art.mjs?v=98';
 import { createRangerColorPicker } from './ranger-colors.mjs?v=77';
 import { lessons } from './tutorial.mjs?v=77';
 
@@ -36,6 +36,10 @@ export function createBattleView(cameraSession, cameraBonusPercent) {
   const cameraBonusStatus = byId('camera-bonus-status');
   const bossCanvas = byId('beast');
   const poisonStatus = byId('poison-status');
+  const grabPrompt = byId('grab-prompt');
+  const grabRemaining = byId('grab-remaining');
+  const grabProgress = byId('grab-progress');
+  const grabInstruction = byId('grab-instruction');
   const landscape = arena.querySelector('.arena-landscape');
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
   const visuals = combatArt(byId('combat-fx'), bossCanvas, reducedMotion);
@@ -111,6 +115,7 @@ export function createBattleView(cameraSession, cameraBonusPercent) {
     bossCanvas.removeAttribute('data-composited');
     landscape.style.removeProperty('--landscape-turn');
     poisonStatus.hidden = true;
+    grabPrompt.hidden = true;
     renderHealthPulse('player', 0);
     renderHealthPulse('enemy', 0);
     visuals.clear();
@@ -187,6 +192,17 @@ export function createBattleView(cameraSession, cameraBonusPercent) {
       if (poisonStatus.textContent !== label) poisonStatus.textContent = label;
     }
     poisonStatus.hidden = !round.poison;
+    const struggling = !round.finished && round.restraint?.kind === 'grab' && practiceCue?.phase === 'held';
+    grabPrompt.hidden = !struggling;
+    if (struggling) {
+      const remaining = round.restraint.remaining;
+      const label = 'Struggle to escape · ' + remaining + (remaining === 1 ? ' input left' : ' inputs left');
+      const instruction = round.mobile ? 'Tap Slash or Block repeatedly.' : round.mode === 'camera' ?
+        'Raise and lower an arm repeatedly.' : 'Tap K or S repeatedly.';
+      if (grabRemaining.textContent !== label) grabRemaining.textContent = label;
+      if (grabInstruction.textContent !== instruction) grabInstruction.textContent = instruction;
+      grabProgress.value = grabProgress.max - remaining;
+    }
     const rotation = reducedMotion.matches ? round.rotation : combat.rotationAt(now);
     if (rotation % 360) landscape.style.setProperty('--landscape-turn', 'rotate(' + rotation + 'deg) scale(1.6)');
     else landscape.style.removeProperty('--landscape-turn');
@@ -234,7 +250,8 @@ export function createBattleView(cameraSession, cameraBonusPercent) {
     arena.dataset.state = danger ? 'danger' : 'ready';
     renderBossLabel(round.smoke === 4 ? 'Smokescreen' : warning?.label ?? 'Boss warning');
     if (round.smoke === 4) showWarning(round, 'Slash to reveal the boss');
-    else if (warning) showWarning(round, warning.message, true, warning.hint, warning.showGuardPose);
+    else if (warning) showWarning(round, warning.message, true,
+      round.restraint?.kind === 'grab' ? '' : warning.hint, warning.showGuardPose);
     else if (now < round.strikeNoticeUntil) showWarning(round, round.strikeNotice);
     else showWarning(round, 'No attack incoming');
     drawBattle(now, combat, { guard, guardRemaining, flash, flame, inhale, practiceCue });

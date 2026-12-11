@@ -350,9 +350,16 @@ export function createPracticeCues(ctx, reducedMotion, { line, polygon, mix, ene
       }
       case 'grab': {
         const held = phase === 'held';
-        const sweep = held ? 1 : still ? .22 : Math.max(0, (p - .63) / .37);
-        grabArm(scene, side, sweep, held ? 1 : sweep * .45, held || still ? 1 : Math.min(1, p * 4));
-        if (!held) {
+        if (phase === 'throw') {
+          const release = still ? .45 : p;
+          const tip = [x + side * mix(24, 94, release) * s, floor - mix(still ? 94 : 156, 125, release) * s];
+          if (release < .86) grabArm(scene, side, 1, 0, 1 - release, tip);
+        } else if (held) {
+          const tip = [x + side * 24 * s, floor - (48 + scene.rangerLift) * s];
+          grabArm(scene, side, 1, .32 + scene.grabRemaining * .22, 1, tip);
+        } else {
+          const sweep = still ? .22 : Math.max(0, (p - .63) / .37);
+          grabArm(scene, side, sweep, sweep * .45, still ? 1 : Math.min(1, p * 4));
           const start = x + side * 43 * s;
           line([[start-side*10*s,floor-81*s],[start,floor-81*s],[start,floor-49*s],[start-side*10*s,floor-49*s]], gold, 3);
         }

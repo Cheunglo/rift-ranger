@@ -1,5 +1,12 @@
 // These boss moves share their combat rules between battles and Training.
 export const breakableShotFlight = { flight: 1050, approach: 1150 };
+export const grabTiming = { hold: 3100, pause: 600, throw: 360 };
+
+/** Lift over most of the struggle window, then hold at the top before release. */
+export function grabLift(elapsed) {
+  const rise = Math.max(0, Math.min(1, elapsed / (grabTiming.hold - grabTiming.pause)));
+  return 14 + 94 * rise * rise * (3 - 2 * rise);
+}
 
 export const practiceMoves = {
   needle: { name: 'Needle', slot: 'regular', tell: 950, hint: 'Charge Aura, or Block with gold Aura.', damage: 11 },

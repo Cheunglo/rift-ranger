@@ -1,5 +1,5 @@
 import { attackDamage } from './boss-profiles.mjs?v=64';
-import { breakableShotFlight, practiceMoves } from './practice-moves.mjs?v=97';
+import { breakableShotFlight, grabLift, grabTiming, practiceMoves } from './practice-moves.mjs?v=98';
 
 const reflectActiveMessage = 'Reflect active · watch for a returning attack';
 const remappableActions = ['guard', 'basic', 'beam', 'power'];
@@ -91,9 +91,13 @@ export function createPracticeCombat(round, combat) {
   function beginInput(action, now) {
     const restraint = round.restraint;
     if (restraint && action !== 'aura') {
+      if (restraint.kind === 'grab' && round.practicePhase?.name === 'throw') return false;
       if (!--restraint.remaining) {
         round.restraint = null;
-        if (restraint.kind === 'grab') finish(now);
+        if (restraint.kind === 'grab') {
+          round.playerFall = { kind: 'grab-escape', now, lift: grabLift(grabTiming.hold - (round.strike - now)) };
+          finish(now);
+        }
         notice('Escaped', now);
       }
       combat.effect('practice', now, { kind: restraint.kind, outcome: 'struggle', detail: { remaining: restraint.remaining, action } });
@@ -226,16 +230,19 @@ export function createPracticeCombat(round, combat) {
         break;
       case 'grab': {
         if (name === 'held') {
+          return phase('throw', now, grabTiming.throw, { side: current.side, message: 'Thrown' });
+        }
+        if (name === 'throw') {
           round.restraint = null;
-          round.playerFall = { kind: 'grab', now };
-          strike(move, now, false);
+          round.playerFall = { kind: 'grab', now, side: current.side };
+          strike(move, now, false, { detail: current.side });
         } else if (current?.side < 0 ? left && !right : right && !left) {
           strike(move, now, true, { detail: { side: current.side, shield: current.side < 0 && guard } });
         } else {
           effect(now, 'grab', current?.side);
           round.restraint = { kind: 'grab', remaining: 3 };
           combat.cancelInput();
-          return phase('held', now, 2500, { side: current?.side, message: 'Grabbed · struggle three times' });
+          return phase('held', now, grabTiming.hold, { side: current?.side, message: 'Grabbed · struggle to escape' });
         }
         break;
       }

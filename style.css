@@ -249,6 +249,30 @@ kbd { border: 1px solid #625572; padding: 0 .25em; border-radius: 3px; }
 #battle-feedback { position: absolute; inset: auto 10px 36px; z-index: 3; text-align: center; pointer-events: none; }
 #move-notice, #tracking { width: fit-content; max-width: 100%; margin: 4px auto 0; padding: 4px 8px; border-radius: 5px; background: #171326ed; color: #ffdca2; font-size: .8125rem; }
 #move-notice { display: block; }
+#grab-prompt {
+  position: absolute;
+  z-index: 3;
+  top: 60px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  width: max-content;
+  max-width: calc(100% - 24px);
+  padding: 7px 13px;
+  border: 1px solid #ffe094;
+  border-radius: 8px;
+  background: #21142af5;
+  color: #fff3db;
+  text-align: center;
+  font-size: .8125rem;
+  pointer-events: none;
+}
+#grab-remaining { color: #ffe094; font-weight: 800; }
+#grab-progress { width: min(148px, 100%); height: 5px; margin: 1px 0; }
+#grab-progress::-webkit-progress-value { background: #ffe094; }
+#grab-progress::-moz-progress-bar { background: #ffe094; }
 .audio-tools:has(.mic-control > [hidden] + [hidden]) { display: none; }
 .mobile-play #boss-panel { grid-column: 1 / -1; grid-row: 2; width: 100%; grid-template-columns: 1fr auto; align-items: center; padding: 6px 9px; gap: 2px 8px; font-size: .8125rem; }
 .mobile-play #boss-panel-label, .mobile-play #warning-pose { display: none; }

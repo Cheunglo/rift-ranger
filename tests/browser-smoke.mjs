@@ -228,6 +228,32 @@ test('a boss hit flashes while the Flame Breath warning stays active', { timeout
   assert.equal(await healthPulse(health), 0);
 });
 
+test('the Grab escape prompt shows inputs remaining even with boss warnings hidden', { timeout: 20000 }, async t => {
+  const page = await openGame(t, { viewport: { width: 1024, height: 650 } });
+  await page.clock.install();
+  await page.locator('#training').click();
+  await page.locator('#keyboard').click();
+  await page.locator('#warning-toggle').click();
+  await page.locator('#training-move').selectOption('grab');
+  await page.locator('#training-add-move').click();
+  const now = await page.evaluate(() => Date.now());
+  await page.clock.pauseAt(now + 100);
+  await page.locator('#training-run-queue').click();
+  await page.clock.runFor(1250);
+  const prompt = page.locator('#grab-prompt');
+  assert(await prompt.isVisible());
+  assert.match(await prompt.textContent(), /3 inputs left/);
+  assert.match(await prompt.textContent(), /Tap K or S repeatedly/);
+  await holdKey(page, 'k', 32);
+  await holdKey(page, 'k', 32);
+  assert.match(await prompt.textContent(), /1 input left/);
+  assert.equal(await page.locator('#grab-progress').evaluate(meter => meter.value), 2);
+  await holdKey(page, 's', 32);
+  await page.clock.runFor(32);
+  assert(await prompt.isHidden());
+  assert.equal(await page.locator('#player').getAttribute('value'), '100');
+});
+
 test('keyboard training keeps the queue row and fight visible together', { timeout: 25000 }, async t => {
   const page = await openGame(t, { viewport: { width: 1024, height: 600 } });
   await page.clock.install();

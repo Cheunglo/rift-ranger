@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import { attackTell, trainingMoves } from '../boss-attacks.mjs';
 import { parseFightId } from '../boss-fights.mjs';
 import { createCombatRound } from '../combat-round.mjs';
+import { grabLift, grabTiming } from '../practice-moves.mjs';
 
 const idle = () => null;
 const media = { readPose: idle, readAudio: idle };
@@ -296,6 +297,48 @@ test('Directional Grab checks the committed arm at contact, including long Slash
   released.advance(550);
   assert.equal(released.state.restraint.kind, 'grab');
   assert.deepEqual(released.heldPoseForDraw(), {});
+});
+
+test('three fresh struggle inputs still let the Ranger drop safely during the pause', () => {
+  const round = training();
+  round.queue('grab');
+  round.advance(1200);
+  assert.equal(round.state.restraint.remaining, 3);
+  assert(grabLift(1500) > grabLift(500));
+  assert.equal(grabLift(grabTiming.hold - grabTiming.pause), grabLift(grabTiming.hold));
+
+  round.hold('aura', 400);
+  assert.equal(round.state.restraint.remaining, 3);
+  round.tap('guard');
+  round.tap('basic');
+  assert.equal(round.state.restraint.remaining, 1);
+  round.advance(grabTiming.hold - 600);
+  assert.equal(round.cue().phase, 'held');
+  round.tap('beam');
+  assert.equal(round.state.restraint, null);
+  assert.equal(round.state.playerFall.kind, 'grab-escape');
+  assert.equal(round.state.hp.player, 100);
+  assert.equal(round.isBusy(), false);
+  assert.equal(round.state.beamFlash, undefined);
+});
+
+test('a missed Grab escape locks out inputs during the throw and deals damage on landing', () => {
+  const round = training();
+  round.queue('grab');
+  round.advance(1200 + grabTiming.hold);
+  assert.equal(round.cue().phase, 'throw');
+  assert.equal(round.state.hp.player, 100);
+  for (const input of ['guard', 'basic', 'beam']) round.tap(input);
+  assert.equal(round.state.restraint.remaining, 3);
+  round.advance(grabTiming.throw - 50);
+  assert.equal(round.state.hp.player, 100);
+  round.advance(20);
+  assert.equal(round.state.hp.player, 78);
+  assert.equal(round.state.restraint, null);
+  assert.equal(round.state.playerFall.kind, 'grab');
+  assert.equal(round.isBusy(), false);
+  round.hold('basic');
+  assert(round.impacts.some(({ kind }) => kind === 'basic'));
 });
 
 test('Breakable Shot meets the shield first and stays slashable on its way to the Ranger', () => {

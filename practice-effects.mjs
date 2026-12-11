@@ -6,6 +6,8 @@ const green = '#a9ed68';
 const twoPi = Math.PI * 2;
 export const poisonShieldDuration = 1050;
 export const poisonCoatDuration = 1320;
+export const grabImpactDuration = 1100;
+export const grabLandingOffset = 48;
 
 /** Bind release and persistent status artwork to the shared arena canvas. */
 export function createPracticeEffects(ctx, reducedMotion, { line, polygon, mix, energySlash }, cues) {
@@ -21,6 +23,61 @@ export function createPracticeEffects(ctx, reducedMotion, { line, polygon, mix, 
       const py = y + Math.sin(a) * r + p * 14 * scale;
       const size = (2 + i % 3) * scale;
       polygon(colors[i % colors.length], [[px,py-size*2],[px+size,py+size],[px-size,py]]);
+    }
+  }
+
+  /** Draw the air rushing up past the Ranger during the downward throw. */
+  function grabWind(scene, pose, progress) {
+    if (reducedMotion.matches) return;
+    const { scale: s, floor } = scene;
+    const x = scene.x + pose.slide * s;
+    const y = floor - (pose.lift + 34) * s;
+    ctx.save();
+    for (let i = 0; i < 10; i++) {
+      const side = i % 2 ? 1 : -1;
+      const drift = (progress * 1.8 + i * .23) % 1;
+      const startX = x + side * (27 + i * 4.5 + 9 * drift) * s;
+      const startY = y + (16 - (65 + progress * 40) * drift) * s;
+      const length = (19 + (i % 3) * 8 + progress * 38) * s;
+      ctx.globalAlpha = Math.min(1, progress * 4) * Math.sin(Math.PI * drift);
+      line([[startX + side * 11 * s, startY - length], [startX, startY - length * .34],
+        [startX - side * 4 * s, startY]], i % 3 ? ice : '#b199ee', (i % 3 ? 1.6 : 3) * s);
+    }
+    ctx.restore();
+  }
+
+  /** Leave a broken rim on the floor as the impact dust and rubble disperse. */
+  function grabCrater(scene, side, elapsed) {
+    const { scale: s } = scene;
+    const x = scene.x - side * grabLandingOffset * s;
+    const y = scene.floor - 7 * s;
+    const still = reducedMotion.matches;
+    const burst = still ? .38 : Math.min(1, elapsed / 490);
+    const rim = [[-61,0],[-47,-7],[-32,-8],[-20,-15],[4,-10],[18,-14],[30,-8],
+      [49,-8],[62,-1],[45,7],[24,8],[9,13],[-7,9],[-25,13],[-41,7]];
+    const point = ([dx, dy]) => [x + dx * 1.13 * s, y + dy * s];
+    polygon('#7f5763', rim.map(point));
+    polygon('#170e22', rim.map(([dx, dy]) => point([dx * .84, dy * .67 + 1])));
+    for (const crack of [[[-37,-3],[-59,-9],[-78,-9],[-86,-13]], [[33,-4],[57,-10],[70,-9]],
+      [[32,5],[53,10],[75,9]], [[-29,6],[-53,11],[-66,10]]]) {
+      line(crack.map(point), '#21142d', 2.8 * s);
+      line(crack.slice(1).map(([dx, dy]) => point([dx, dy - 1.5])), '#bb826d', 1.1 * s);
+    }
+    if (burst < 1) {
+      ctx.save();
+      ctx.globalAlpha *= (1 - burst) ** 1.4;
+      ring(x, y, (32 + burst * 82) * s, (5 + burst * 10) * s, '#fff0c5', 3);
+      for (let i = 0; i < 12; i++) {
+        const direction = i % 2 === 0 ? 1 : -1;
+        const reach = 28 + i * 5;
+        const height = 16 + i % 4 * 8;
+        const px = x + direction * (18 + reach * burst) * s;
+        const py = y - (4 + 4 * burst * (1 - burst) * height) * s;
+        oval(px, py + 10 * s, (8 + burst * 14) * s, (4 + burst * 6) * s, '#d5a18162');
+        polygon(i % 3 ? '#cb957b' : '#ffe0a0',
+          [[px - 3*s, py], [px + 2*s, py - 5*s], [px + 5*s, py + 2*s]]);
+      }
+      ctx.restore();
     }
   }
 
@@ -306,14 +363,14 @@ export function createPracticeEffects(ctx, reducedMotion, { line, polygon, mix, 
         break;
       case 'grab':
         if (outcome === 'struggle') {
-          scatter(x,floor-78*s,p,s,[ice,gold],5);
+          scatter(x,floor-(51+scene.rangerLift)*s,p,s,[ice,gold],5);
         } else if (block) {
           const { side, shield } = detail;
           const contact = shield ? scene.guardCenter : [scene.x + side * 43*s, floor - 68*s];
           grabArm(scene, side, 1 - p * .9, 0, 1 - p, shield ? contact : undefined);
           scatter(...contact,p,s,[ice,gold],6);
         } else if (outcome === 'hit') {
-          ring(x,floor,(19+p*45)*s,(5+p*6)*s,'#ffba9e');
+          grabCrater(scene, detail, elapsed);
         }
         break;
       case 'meteor':
@@ -441,5 +498,5 @@ export function createPracticeEffects(ctx, reducedMotion, { line, polygon, mix, 
     }
   }
 
-  return { drawImpact, drawMark, drawRangerStatus, poison, poisonCoat };
+  return { drawImpact, drawMark, drawRangerStatus, grabWind, poison, poisonCoat };
 }

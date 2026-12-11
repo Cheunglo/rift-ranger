@@ -1,5 +1,6 @@
-import { createPracticeCues } from './practice-cues.mjs?v=97';
-import { createPracticeEffects, poisonCoatDuration, poisonShieldDuration } from './practice-effects.mjs?v=96';
+import { createPracticeCues } from './practice-cues.mjs?v=98';
+import { createPracticeEffects, grabImpactDuration, grabLandingOffset, poisonCoatDuration, poisonShieldDuration } from './practice-effects.mjs?v=97';
+import { grabLift, grabTiming } from './practice-moves.mjs?v=98';
 import { bossEffectDurations, createBossEffects } from './boss-effects.mjs?v=89';
 
 // Canvas coordinates are CSS pixels. The boss anchors follow its existing sprite.
@@ -121,6 +122,35 @@ export function combatArt(canvas, beast, reducedMotion) {
       [side * mix(25, 38, lift), mix(-25, -88, lift)]];
   }
 
+  /** Transform the Ranger around the waist so their limbs can trail the fall. */
+  function grabPose(cue, fall, now, acting) {
+    const still = reducedMotion.matches;
+    if (cue?.kind === 'grab' && cue.phase === 'held') {
+      return { lift: still ? 46 : grabLift(cue.progress * grabTiming.hold), slide: 0, tilt: 0, loose: .25, swing: 0 };
+    }
+    if (cue?.kind === 'grab' && cue.phase === 'throw') {
+      const progress = still ? 0 : cue.progress;
+      const drop = progress ** 1.65;
+      return {
+        lift: mix(still ? 46 : grabLift(grabTiming.hold), -13, drop),
+        slide: -cue.side * grabLandingOffset * progress,
+        tilt: -cue.side * 1.54 * progress,
+        loose: .25 + progress * .75,
+        swing: Math.sin(progress * Math.PI * 1.5),
+      };
+    }
+    if (fall?.kind === 'grab-escape' && now - fall.now < 280 && !acting && !still) {
+      const progress = (now - fall.now) / 280;
+      return { lift: fall.lift * (1 - progress ** 2), slide: 0, tilt: 0, loose: (1 - progress) * .25, swing: 0 };
+    }
+    if (fall?.kind !== 'grab' || acting) return null;
+    const elapsed = now - fall.now;
+    const recover = still ? Number(elapsed < 220) : Math.max(0, 1 - Math.max(0, elapsed - 120) / 440) ** 1.35;
+    if (!recover) return null;
+    return { lift: -13 * recover, slide: -fall.side * grabLandingOffset * recover, tilt: -fall.side * 1.54 * recover,
+      loose: recover, swing: -.65 * recover };
+  }
+
   /** Tint one armour layer toward its impact colour while retaining its shading. */
   function pulseTint(color, tint, amount) {
     if (!amount) return color;
@@ -145,10 +175,13 @@ export function combatArt(canvas, beast, reducedMotion) {
     ctx.scale(scene.scale, scene.scale);
     ctx.fillStyle = '#140e24a0';
     ctx.beginPath();
-    ctx.ellipse(0, -2, 36, 8, 0, 0, Math.PI * 2);
+    ctx.ellipse(pose.grab?.slide ?? 0, -2, 36, 8, 0, 0, Math.PI * 2);
     ctx.fill();
-    ctx.translate(0, -pose.lift);
-    if (pose.fall > 0) {
+    if (pose.grab) {
+      ctx.translate(pose.grab.slide, -pose.grab.lift - 34);
+      ctx.rotate(pose.grab.tilt);
+      ctx.translate(0, 34);
+    } else if (pose.fall > 0) {
       ctx.translate(-23 * pose.fall, -1);
       ctx.rotate(-pose.fall * Math.PI * .46);
     }
@@ -166,7 +199,17 @@ export function combatArt(canvas, beast, reducedMotion) {
       ctx.ellipse(0, -6, 31 + aura * 30, 8 + aura * 8, 0, 0, Math.PI * 2);
       ctx.stroke();
     }
-    if (kneel > .01) {
+    if (pose.grab) {
+      const { loose, swing } = pose.grab;
+      for (const side of [-1, 1]) {
+        const bend = loose * (side === -1 ? 1 : .60);
+        const joints = [[side * 10, -32], [side * mix(16, 27, bend), -17 + swing * side * 8],
+          [side * mix(20, 37, bend), -3 - bend * 10 - swing * side * 8]];
+        line(joints, '#171326', 14);
+        line(joints, leg, 8);
+        line(joints.slice(1), shade, 7);
+      }
+    } else if (kneel > .01) {
       // Rear view: the right knee touches the floor while the left foot stays planted.
       const leftLeg = [[-10, -32 + 22 * kneel], [-22, mix(-18,-4,pose.bothKnees)], [-24, -3]];
       const rightLeg = [[10, -32 + 22 * kneel], [mix(18, 13, kneel), mix(-18, -4, kneel)], [29, -3]];
@@ -182,9 +225,16 @@ export function combatArt(canvas, beast, reducedMotion) {
       polygon(leg, [[-17,-32],[-5,-27],[-9,-8],[-19,-5]]);
       polygon(light, [[17,-32],[5,-27],[9,-8],[19,-5]]);
     }
-    ctx.translate(0, 22 * kneel);
+    if (!pose.grab) ctx.translate(0, 22 * kneel);
     for (const [side, lift] of [[-1, leftLift], [1, rightLift]]) {
       const joints = arm(side, lift);
+      if (pose.grab) {
+        const { loose, swing } = pose.grab;
+        joints[1][0] += side * 8 * loose;
+        joints[1][1] -= (9 + side * swing * 12) * loose;
+        joints[2][0] += side * (10 + swing * 5) * loose;
+        joints[2][1] -= (17 - side * swing * 16) * loose;
+      }
       line(joints, '#171326', 17);
       line(joints, armColor, 11);
       line(joints.slice(1), shade, 7);
@@ -383,9 +433,10 @@ export function combatArt(canvas, beast, reducedMotion) {
       const poison = kind === 'practice' && strength.kind === 'poison';
       const coatsRanger = poison && strength.outcome === 'hit';
       const shieldWeb = kind === 'practice' && strength.kind === 'web' && strength.outcome === 'block';
+      const grabImpact = kind === 'practice' && strength.kind === 'grab' && strength.outcome === 'hit';
       if (shieldWeb && effects.some(effect => effect.shieldWeb)) return;
       const lifetime = shieldWeb ? Infinity : coatsRanger ? poisonCoatDuration :
-        poison ? poisonShieldDuration : duration[kind];
+        poison ? poisonShieldDuration : grabImpact ? grabImpactDuration : duration[kind];
       effects.push({ kind, now, strength, lifetime, coatsRanger, shieldWeb });
     },
     /** Clear queued animations and reset the pose for the next round. */
@@ -434,20 +485,23 @@ export function combatArt(canvas, beast, reducedMotion) {
       const settle = reducedMotion.matches ? 1 : 1 - Math.exp(-delta / 34);
       const active = effects.filter(effect => now - effect.now < effect.lifetime && (!effect.shieldWeb || guard));
       effects.splice(0, effects.length, ...active);
-      const struggle = active.findLast(effect => effect.kind === 'practice' && effect.strength.kind === 'web' &&
+      const struggle = active.findLast(effect => effect.kind === 'practice' && ['web', 'grab'].includes(effect.strength.kind) &&
         effect.strength.outcome === 'struggle' && now - effect.now < 275);
       const tugProgress = struggle ? (now - struggle.now) / 275 : 0;
       const tug = struggle ? (reducedMotion.matches ? .19 : .34 * Math.sin(Math.PI * tugProgress) ** .85) : 0;
       const tugAction = struggle?.strength.detail?.action;
       const cue = practice?.cue;
       const heldMeteor = cue?.kind === 'meteor' && cue.phase === 'held';
+      const grab = grabPose(cue, practice?.fall, now, left || right || beamWindUp || beamStrength > 0);
       const pose = {
         marks: practice?.marks, confusion: practice?.confusion ? now : 0, restraint: practice?.restraint,
-        lift: practice?.restraint?.kind === 'grab' ? 26 : 0,
+        lift: grab?.lift ?? 0, grab,
         tugLeft: tugAction !== 'basic' ? tug : 0, tugRight: tugAction !== 'guard' ? tug : 0,
         bothKnees: heldMeteor && cue.progress >= .75 ? 1 : 0,
-        fall: practice?.fall ? Math.max(0, 1 - (now - practice.fall.now) / 500) : 0,
+        fall: practice?.fall?.kind === 'meteor' ? Math.max(0, 1 - (now - practice.fall.now) / 500) : 0,
       };
+      scene.rangerLift = pose.lift;
+      scene.grabRemaining = practice?.restraint?.remaining;
       leftLift = mix(leftLift, Math.max(pose.tugLeft, Number(!pose.restraint && (left || heldMeteor))), settle);
       rightLift = mix(rightLift, Math.max(pose.tugRight, Number(!pose.restraint && (right || heldMeteor))), settle);
       kneel = mix(kneel, Number(shaken || (heldMeteor && cue.progress >= .32)), settle);
@@ -479,6 +533,7 @@ export function combatArt(canvas, beast, reducedMotion) {
       else if (!active.some(effect => effect.kind === 'guard-fatigue') &&
           active.some(effect => (effect.kind === 'laser' || effect.kind === 'flame') && effect.strength)) shield(scene.guardBox);
       if (beamStrength > 0) beam(scene, beamStrength, beamStage);
+      if (cue?.kind === 'grab' && cue.phase === 'throw') practiceEffects.grabWind(scene, grab, cue.progress);
       for (const effect of active) {
         if (effect.coatsRanger || (guard && effect.kind === 'guard-fatigue')) continue;
         const elapsed = now - effect.now;

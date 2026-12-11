@@ -9,7 +9,7 @@ import { attackDamage } from './boss-profiles.mjs?v=64';
 import { gestures } from './controls.mjs?v=69';
 import { createTrainingDrill, createTutorialDrill } from './round-drills.mjs?v=98';
 import { createManualWindUp } from './manual-wind-up.mjs?v=75';
-import { createPracticeCombat } from './practice-combat.mjs?v=97';
+import { createPracticeCombat } from './practice-combat.mjs?v=98';
 import { practiceMoves } from './practice-moves.mjs?v=97';
 
 // All timing values are milliseconds. The animation loop uses one clock.
