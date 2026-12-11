@@ -61,6 +61,27 @@ async function rangerArmourPixel(page) {
   });
 }
 
+/** Sample both elbows for the default gray suit's sleeve colors. */
+async function rangerElbowPixels(page, lift = 0) {
+  return page.locator('#combat-fx').evaluate((canvas, lift) => {
+    const { width, height } = canvas.getBoundingClientRect();
+    const scale = Math.min(1.3, width / 500, height / 420);
+    const ratio = canvas.width / width;
+    const ctx = canvas.getContext('2d');
+    const y = Math.round((height * .95 - (lift + 46) * scale) * ratio);
+    return [-1, 1].map(side => {
+      const x = Math.round((width * .5 + side * 29 * scale) * ratio);
+      const { data } = ctx.getImageData(x - 4, y - 4, 9, 9);
+      let visible = 0;
+      for (let index = 0; index < data.length; index += 4) {
+        const [r, g, b] = data.subarray(index, index + 3);
+        if ((r === 92 && g === 87 && b === 143) || (r === 163 && g === 164 && b === 219)) visible++;
+      }
+      return visible;
+    });
+  }, lift);
+}
+
 /** Read the current damage glow intensity on a health bar. */
 async function healthPulse(bar) {
   return bar.evaluate(progress => Number(progress.style.getPropertyValue('--hp-pulse')));
@@ -268,25 +289,30 @@ test('the Duelist Grab leaves both Ranger elbows visible on mobile', { timeout: 
   assert.equal(await page.locator('#boss-name').textContent(), 'The Duelist');
   assert(await page.locator('#grab-prompt').isVisible());
 
-  const elbows = await page.locator('#combat-fx').evaluate(canvas => {
-    const { width, height } = canvas.getBoundingClientRect();
-    const scale = Math.min(1.3, width / 500, height / 420);
-    const ratio = canvas.width / width;
-    const ctx = canvas.getContext('2d');
-    // At the top of the lift, sample each elbow for the gray suit's sleeve colors.
-    const y = Math.round((height * .95 - (108 + 46) * scale) * ratio);
-    return [-1, 1].map(side => {
-      const x = Math.round((width * .5 + side * 29 * scale) * ratio);
-      const { data } = ctx.getImageData(x - 4, y - 4, 9, 9);
-      let visible = 0;
-      for (let index = 0; index < data.length; index += 4) {
-        const [r, g, b] = data.subarray(index, index + 3);
-        if ((r === 92 && g === 87 && b === 143) || (r === 163 && g === 164 && b === 219)) visible++;
-      }
-      return visible;
-    });
-  });
+  const elbows = await rangerElbowPixels(page, 108);
   assert(elbows.every(pixels => pixels >= 20), 'Visible sleeve pixels at each elbow: ' + elbows.join(', '));
+});
+
+test('the Ranger keeps both arms after a struggle input newer than the animation frame', { timeout: 15000 }, async t => {
+  const page = await openGame(t, { viewport: { width: 390, height: 770 }, deviceScaleFactor: 2 });
+  await page.evaluate(async () => {
+    const renderModule = new URL('./combat-art.mjs', location.href).href;
+    const bossModule = new URL('./boss-bodies.mjs', location.href).href;
+    const [{ combatArt }, { bossBodies }] = await Promise.all([import(renderModule), import(bossModule)]);
+    const canvas = document.querySelector('#combat-fx');
+    const beast = document.querySelector('#beast');
+    const renderer = combatArt(canvas, beast, { matches: false });
+    const frame = {
+      left: false, right: false, aura: 0, inhale: null,
+      suit: { plate: '#d1cdf8', helmet: '#adabe4', arm: '#a3a4db', leg: '#8183bd', light: '#a6a7df', shade: '#5c578f' },
+      anchors: bossBodies.H.anchors,
+    };
+    renderer.render(100, frame);
+    renderer.play('practice', 117.4, { kind: 'grab', outcome: 'struggle', detail: { remaining: 0, action: 'basic' } });
+    for (const time of [117, 134, 460]) renderer.render(time, frame);
+  });
+  const elbows = await rangerElbowPixels(page);
+  assert(elbows.every(pixels => pixels >= 20), 'Visible sleeve pixels after escape: ' + elbows.join(', '));
 });
 
 test('keyboard training keeps the queue row and fight visible together', { timeout: 25000 }, async t => {

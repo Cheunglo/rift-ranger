@@ -518,8 +518,10 @@ export function combatArt(canvas, beast, reducedMotion) {
       const delta = previousTime === undefined ? 16 : now - previousTime;
       previousTime = now;
       const settle = reducedMotion.matches ? 1 : 1 - Math.exp(-delta / 34);
-      const active = effects.filter(effect => now - effect.now < effect.lifetime && (!effect.shieldWeb || guard));
-      effects.splice(0, effects.length, ...active);
+      const pending = effects.filter(effect => now - effect.now < effect.lifetime && (!effect.shieldWeb || guard));
+      effects.splice(0, effects.length, ...pending);
+      // An input event can be newer than the current animation-frame timestamp.
+      const active = pending.filter(effect => effect.now <= now);
       const struggle = active.findLast(effect => effect.kind === 'practice' && ['web', 'grab'].includes(effect.strength.kind) &&
         effect.strength.outcome === 'struggle' && now - effect.now < 275);
       const tugProgress = struggle ? (now - struggle.now) / 275 : 0;
