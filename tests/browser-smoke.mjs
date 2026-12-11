@@ -382,6 +382,68 @@ test('the Ranger keeps both arms after a struggle input newer than the animation
   assert(elbows.every(pixels => pixels >= 20), 'Visible sleeve pixels after escape: ' + elbows.join(', '));
 });
 
+test('the Grab throw and recovery keep both arm segments the same length', { timeout: 15000 }, async t => {
+  const page = await openGame(t, { viewport: { width: 390, height: 770 }, deviceScaleFactor: 2 });
+  const poses = await page.evaluate(async () => {
+    const renderModule = new URL('./combat-art.mjs', location.href).href;
+    const bossModule = new URL('./boss-bodies.mjs', location.href).href;
+    const [{ combatArt }, { bossBodies }] = await Promise.all([import(renderModule), import(bossModule)]);
+    const canvas = document.querySelector('#combat-fx');
+    const ctx = canvas.getContext('2d');
+    const renderer = combatArt(canvas, document.querySelector('#beast'), { matches: false });
+    const armColor = '#402c8e';
+    const frame = {
+      left: false, right: false, aura: 0, inhale: null, anchors: bossBodies.H.anchors,
+      suit: { plate: '#d1cdf8', helmet: '#adabe4', arm: armColor, leg: '#8183bd', light: '#a6a7df', shade: '#5c578f' },
+    };
+    const moveTo = ctx.moveTo.bind(ctx);
+    const lineTo = ctx.lineTo.bind(ctx);
+    const stroke = ctx.stroke.bind(ctx);
+    let path = [];
+    let arms = [];
+    ctx.moveTo = (x, y) => { path = [[x, y]]; moveTo(x, y); };
+    ctx.lineTo = (x, y) => { path.push([x, y]); lineTo(x, y); };
+    ctx.stroke = (...args) => {
+      if (ctx.strokeStyle === armColor && path.length === 3) {
+        arms.push(path.slice(1).map(([x, y], index) => Math.hypot(x - path[index][0], y - path[index][1])));
+      }
+      stroke(...args);
+    };
+    function sample(now, practice) {
+      arms = [];
+      renderer.render(now, { ...frame, practice });
+      return arms;
+    }
+    const rest = sample(0);
+    const grabs = [];
+    for (const [offset, side] of [-1, 1].entries()) {
+      const start = 100 + offset * 2000;
+      const held = { kind: 'grab', remaining: 3 };
+      grabs.push(sample(start, { smoke: 0, restraint: held, cue: { kind: 'grab', phase: 'held', progress: .6, side } }));
+      for (const progress of [0, .2, .35, .5, .65, .8, 1]) {
+        grabs.push(sample(start + 20 + progress * 360, {
+          smoke: 0, restraint: held, cue: { kind: 'grab', phase: 'throw', progress, side },
+        }));
+      }
+      const fall = { kind: 'grab', now: start + 400, side };
+      for (const elapsed of [0, 60, 135, 260, 420, 620]) {
+        grabs.push(sample(fall.now + elapsed, { smoke: 0, fall }));
+      }
+    }
+    return { rest, grabs };
+  });
+  assert.equal(poses.rest.length, 2);
+  for (const [frame, arms] of poses.grabs.entries()) {
+    assert.equal(arms.length, 2);
+    for (const [side, segments] of arms.entries()) {
+      for (const [segment, length] of segments.entries()) {
+        assert(Math.abs(length - poses.rest[side][segment]) < 1e-6,
+          'Arm segment changed length in Grab frame ' + frame);
+      }
+    }
+  }
+});
+
 test('keyboard training keeps the queue row and fight visible together', { timeout: 25000 }, async t => {
   const page = await openGame(t, { viewport: { width: 1024, height: 600 } });
   await page.clock.install();

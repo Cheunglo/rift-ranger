@@ -14,11 +14,11 @@ export function createPracticeEffects(ctx, reducedMotion, { line, polygon, mix }
     heart, heartPosition, swirl, web, portalLimb, counterPunch, counterShield, katanaImpact, katanaShards, breakableShotPoint } = cues;
 
   /** Scatter short-lived fragments from a contact point. */
-  function scatter(x, y, p, scale, colors, count = 9) {
+  function scatter(x, y, p, scale, colors, count = 9, facing = 1) {
     for (let i = 0; i < count; i++) {
       const a = i * twoPi / count + i * .22;
       const r = (13 + (i % 4) * 11) * p * scale;
-      const px = x + Math.cos(a) * r;
+      const px = x + facing * Math.cos(a) * r;
       const py = y + Math.sin(a) * r + p * 14 * scale;
       const size = (2 + i % 3) * scale;
       polygon(colors[i % colors.length], [[px,py-size*2],[px+size,py+size],[px-size,py]]);
@@ -388,10 +388,11 @@ export function createPracticeEffects(ctx, reducedMotion, { line, polygon, mix }
         if (outcome === 'struggle') {
           scatter(x,floor-(51+scene.rangerLift)*s,p,s,[ice,gold],5);
         } else if (block) {
-          const { side, shield } = detail;
-          const contact = shield ? scene.guardCenter : [scene.x + side * 43*s, floor - 68*s];
-          grabArm(scene, side, 1 - p * .9, 0, 1 - p, shield ? contact : undefined);
-          scatter(...contact,p,s,[ice,gold],6);
+          const contact = [scene.x + detail * 43 * s, floor - 65 * s];
+          const wrist = [scene.x + detail * (64 + p * 21) * s, floor - (67 + p * 16) * s];
+          grabArm(scene, detail, 1, .20, 1 - p, wrist);
+          ring(...contact, (9 + p * 18) * s, (9 + p * 16) * s, ice, 2);
+          scatter(...contact, p, s, [ice,gold], 6, detail);
         } else if (outcome === 'hit') {
           grabCrater(scene, elapsed);
         }

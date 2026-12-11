@@ -237,7 +237,7 @@ export function createPracticeCombat(round, combat) {
           round.playerFall = { kind: 'grab', now, side: current.side };
           strike(move, now, false);
         } else if (current?.side < 0 ? left && !right : right && !left) {
-          strike(move, now, true, { detail: { side: current.side, shield: current.side < 0 && guard } });
+          strike(move, now, true, { detail: current.side });
         } else {
           effect(now, 'grab', current?.side);
           round.restraint = { kind: 'grab', remaining: 3 };

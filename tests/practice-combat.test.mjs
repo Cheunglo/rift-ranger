@@ -291,6 +291,18 @@ test('Directional Grab checks the committed arm at contact, including long Slash
   assert.equal(round.impacts.filter(hit => hit.kind === 'basic').length, 1);
   round.stop('basic');
 
+  round.queue('grab');
+  assert.equal(round.cue().side, -1);
+  round.hold('guard', 1250);
+  assert.equal(round.state.restraint, undefined);
+  assert.equal(round.state.hp.player, 100);
+  assert.equal(round.state.powerCharges, 2);
+  assert.deepEqual(
+    round.impacts.filter(({ detail }) => detail?.kind === 'grab' && detail.outcome === 'block')
+      .map(({ detail }) => detail.detail),
+    [1, -1],
+  );
+
   const released = training();
   released.queue('grab');
   released.hold('basic', 700);

@@ -203,11 +203,18 @@ export function createPracticeCues(ctx, reducedMotion, { line, polygon, mix }) {
   /** Lunge from the indicated side and curl the fingers around the Ranger. */
   function grabArm(scene, side, progress = 1, grip = 0, opening = 1, endpoint, wristFlex = 0) {
     const { x, floor, scale, boss } = scene;
-    const root = [x + side * Math.min(scene.width * .4, boss.width * .60), floor - 122 * scale];
-    const tip = endpoint ?? [x + side * mix(95, 24, progress) * scale, floor - mix(121, 71, progress) * scale];
+    const root = [x + Math.min(scene.width * .4, boss.width * .60), floor - 122 * scale];
+    const tip = endpoint ? [x + side * (endpoint[0] - x), endpoint[1]] :
+      [x + mix(95, 24, progress) * scale, floor - mix(121, 71, progress) * scale];
     const towardFloor = Math.PI / 2 - Math.atan2(tip[1] - root[1], tip[0] - root[0]);
     const wristBend = Math.atan2(Math.sin(towardFloor), Math.cos(towardFloor)) * wristFlex;
+    ctx.save();
+    if (side < 0) {
+      ctx.translate(2 * x, 0);
+      ctx.scale(-1, 1);
+    }
     shadowArm(root, tip, scale, opening, grip, false, wristBend);
+    ctx.restore();
   }
 
   /** Draw a side-to-side web whose tips remain attached to the limbs. */

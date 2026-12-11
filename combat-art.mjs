@@ -1,5 +1,5 @@
-import { createPracticeCues } from './practice-cues.mjs?v=101';
-import { createPracticeEffects, grabImpactDuration, poisonCoatDuration, poisonShieldDuration } from './practice-effects.mjs?v=100';
+import { createPracticeCues } from './practice-cues.mjs?v=102';
+import { createPracticeEffects, grabImpactDuration, poisonCoatDuration, poisonShieldDuration } from './practice-effects.mjs?v=101';
 import { grabLift, grabTiming } from './practice-moves.mjs?v=98';
 import { bossEffectDurations, createBossEffects } from './boss-effects.mjs?v=89';
 
@@ -131,6 +131,10 @@ export function combatArt(canvas, beast, reducedMotion) {
       [side * mix(25, 38, lift), mix(-25, -88, lift)]];
   }
 
+  const restArm = arm(1, 0);
+  const armLengths = restArm.slice(1).map(([x, y], index) =>
+    Math.hypot(x - restArm[index][0], y - restArm[index][1]));
+
   /** Ease into and out of an animation beat within a larger motion. */
   function easeBetween(progress, start, end) {
     const amount = Math.max(0, Math.min(1, (progress - start) / (end - start)));
@@ -207,15 +211,15 @@ export function combatArt(canvas, beast, reducedMotion) {
     };
   }
 
-  /** Rotate the upper limb and its elbow or knee independently, retaining segment lengths. */
-  function bendGrabLimb(joints, [upper, lower]) {
+  /** Rotate each limb segment around its joint, optionally using the resting lengths. */
+  function bendGrabLimb(joints, [upper, lower], lengths) {
     const [root, joint, tip] = joints;
     const segments = [[joint[0] - root[0], joint[1] - root[1]], [tip[0] - joint[0], tip[1] - joint[1]]];
     for (const [index, angle] of [[0, upper], [1, upper + lower]]) {
       const [dx, dy] = segments[index];
-      const cos = Math.cos(angle);
-      const sin = Math.sin(angle);
-      joints[index + 1] = [joints[index][0] + dx * cos - dy * sin, joints[index][1] + dx * sin + dy * cos];
+      const heading = Math.atan2(dy, dx) + angle;
+      const length = lengths?.[index] ?? Math.hypot(dx, dy);
+      joints[index + 1] = [joints[index][0] + length * Math.cos(heading), joints[index][1] + length * Math.sin(heading)];
     }
   }
 
@@ -226,6 +230,28 @@ export function combatArt(canvas, beast, reducedMotion) {
     const sin = Math.sin(grab.tilt);
     joint[0] = mix(joint[0], x * cos + down * sin, weight);
     joint[1] = mix(joint[1], down * cos - x * sin - 34, weight);
+  }
+
+  /** Aim the bracing palm at the floor and bend the elbow within the arm's reach. */
+  function braceGrabArm(joints, side, grab) {
+    const { brace } = grab.recovery;
+    if (!brace) return;
+    const [shoulder, elbow, hand] = joints;
+    const target = [...hand];
+    plantGrabJoint(target, side * 49, -6, grab, 1);
+    const dx = target[0] - shoulder[0];
+    const dy = target[1] - shoulder[1];
+    const direction = Math.atan2(dy, dx);
+    const [upper, lower] = armLengths;
+    const reach = Math.max(Math.abs(upper - lower) + .001, Math.min(upper + lower - .001, Math.hypot(dx, dy)));
+    const upperGoal = direction - side * Math.acos((upper ** 2 + reach ** 2 - lower ** 2) / (2 * upper * reach));
+    const lowerGoal = Math.atan2(reach * Math.sin(direction) - upper * Math.sin(upperGoal),
+      reach * Math.cos(direction) - upper * Math.cos(upperGoal));
+    const upperTurn = upperGoal - Math.atan2(elbow[1] - shoulder[1], elbow[0] - shoulder[0]);
+    const lowerTurn = lowerGoal - Math.atan2(hand[1] - elbow[1], hand[0] - elbow[0]);
+    const turnUpper = Math.atan2(Math.sin(upperTurn), Math.cos(upperTurn)) * brace;
+    const turnLower = Math.atan2(Math.sin(lowerTurn), Math.cos(lowerTurn)) * brace;
+    bendGrabLimb(joints, [turnUpper, turnLower - turnUpper], armLengths);
   }
 
   /** Tint one armour layer toward its impact colour while retaining its shading. */
@@ -313,16 +339,10 @@ export function combatArt(canvas, beast, reducedMotion) {
     for (const [side, lift] of [[-1, leftLift], [1, rightLift]]) {
       const joints = arm(side, lift);
       if (pose.grab) {
-        const { loose, swing, recovery, flail } = pose.grab;
-        joints[1][0] += side * 8 * loose;
-        joints[1][1] -= (9 + side * swing * 12) * loose;
-        joints[2][0] += side * (10 + swing * 5) * loose;
-        joints[2][1] -= (17 - side * swing * 16) * loose;
-        if (flail) bendGrabLimb(joints, side === flail.direction ? flail.leadingArm : flail.trailingArm);
-        if (side === recovery?.direction) {
-          plantGrabJoint(joints[1], side * 39, -22, pose.grab, recovery.brace);
-          plantGrabJoint(joints[2], side * 49, -6, pose.grab, recovery.brace);
-        }
+        const { loose, recovery, flail } = pose.grab;
+        const [upper, lower] = (side === flail?.direction ? flail.leadingArm : flail?.trailingArm) ?? [0, 0];
+        bendGrabLimb(joints, [upper - side * .35 * loose, lower + side * .30 * loose], armLengths);
+        if (side === recovery?.direction) braceGrabArm(joints, side, pose.grab);
       }
       line(joints, '#171326', 17);
       line(joints, armColor, 11);
@@ -627,7 +647,9 @@ export function combatArt(canvas, beast, reducedMotion) {
       }
       if (practice?.smoke) cues.smoke(scene, practice.smoke, now);
       if (releasedCue) cues.drawTell(scene, cue, now);
-      if (guard) shield(scene.guardBox, guardRemaining);
+      const deflectedGrab = active.some(effect => effect.kind === 'practice' && effect.strength.kind === 'grab' &&
+        effect.strength.outcome === 'block');
+      if (guard && cue?.kind !== 'grab' && !deflectedGrab) shield(scene.guardBox, guardRemaining);
       else if (!active.some(effect => effect.kind === 'guard-fatigue') &&
           active.some(effect => (effect.kind === 'laser' || effect.kind === 'flame') && effect.strength)) shield(scene.guardBox);
       if (beamStrength > 0) beam(scene, beamStrength, beamStage);
