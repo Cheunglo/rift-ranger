@@ -1,5 +1,5 @@
-import { createPracticeCues } from './practice-cues.mjs?v=98';
-import { createPracticeEffects, grabImpactDuration, grabLandingOffset, poisonCoatDuration, poisonShieldDuration } from './practice-effects.mjs?v=97';
+import { createPracticeCues } from './practice-cues.mjs?v=99';
+import { createPracticeEffects, grabImpactDuration, poisonCoatDuration, poisonShieldDuration } from './practice-effects.mjs?v=98';
 import { grabLift, grabTiming } from './practice-moves.mjs?v=98';
 import { bossEffectDurations, createBossEffects } from './boss-effects.mjs?v=89';
 
@@ -122,33 +122,58 @@ export function combatArt(canvas, beast, reducedMotion) {
       [side * mix(25, 38, lift), mix(-25, -88, lift)]];
   }
 
+  /** Ease into and out of an animation beat within a larger motion. */
+  function easeBetween(progress, start, end) {
+    const amount = Math.max(0, Math.min(1, (progress - start) / (end - start)));
+    return amount * amount * (3 - 2 * amount);
+  }
+
   /** Transform the Ranger around the waist so their limbs can trail the fall. */
   function grabPose(cue, fall, now, acting) {
     const still = reducedMotion.matches;
     if (cue?.kind === 'grab' && cue.phase === 'held') {
-      return { lift: still ? 46 : grabLift(cue.progress * grabTiming.hold), slide: 0, tilt: 0, loose: .25, swing: 0 };
+      return { lift: still ? 46 : grabLift(cue.progress * grabTiming.hold), tilt: 0, loose: .25, swing: 0 };
     }
     if (cue?.kind === 'grab' && cue.phase === 'throw') {
-      const progress = still ? 0 : cue.progress;
-      const drop = progress ** 1.65;
+      const release = still ? 0 : Math.max(0, (cue.progress - .12) / .88);
       return {
-        lift: mix(still ? 46 : grabLift(grabTiming.hold), -13, drop),
-        slide: -cue.side * grabLandingOffset * progress,
-        tilt: -cue.side * 1.54 * progress,
-        loose: .25 + progress * .75,
-        swing: Math.sin(progress * Math.PI * 1.5),
+        lift: mix(still ? 46 : grabLift(grabTiming.hold), -13, release ** 1.65),
+        tilt: -cue.side * 1.54 * release,
+        loose: .25 + release * .75,
+        swing: Math.sin(release * Math.PI * 1.5),
       };
     }
     if (fall?.kind === 'grab-escape' && now - fall.now < 280 && !acting && !still) {
       const progress = (now - fall.now) / 280;
-      return { lift: fall.lift * (1 - progress ** 2), slide: 0, tilt: 0, loose: (1 - progress) * .25, swing: 0 };
+      return { lift: fall.lift * (1 - progress ** 2), tilt: 0, loose: (1 - progress) * .25, swing: 0 };
     }
     if (fall?.kind !== 'grab' || acting) return null;
     const elapsed = now - fall.now;
-    const recover = still ? Number(elapsed < 220) : Math.max(0, 1 - Math.max(0, elapsed - 120) / 440) ** 1.35;
-    if (!recover) return null;
-    return { lift: -13 * recover, slide: -fall.side * grabLandingOffset * recover, tilt: -fall.side * 1.54 * recover,
-      loose: recover, swing: -.65 * recover };
+    if (elapsed >= (still ? 220 : 690)) return null;
+    const progress = still ? 0 : elapsed / 690;
+    const direction = -fall.side;
+    const roll = easeBetween(progress, .12, .56);
+    const rise = easeBetween(progress, .57, 1);
+    return {
+      lift: mix(mix(-13, -19, roll), 0, rise),
+      tilt: direction * mix(mix(1.54, .43, roll), 0, rise),
+      loose: 1 - rise,
+      swing: roll - 1,
+      recovery: {
+        direction, rise,
+        brace: easeBetween(progress, .13, .38) * (1 - easeBetween(progress, .63, .88)),
+        plant: easeBetween(progress, .24, .57),
+      },
+    };
+  }
+
+  /** Blend a joint toward a floor-relative point in the tilted Ranger's local space. */
+  function plantGrabJoint(joint, x, y, grab, weight) {
+    const down = y + grab.lift + 34;
+    const cos = Math.cos(grab.tilt);
+    const sin = Math.sin(grab.tilt);
+    joint[0] = mix(joint[0], x * cos + down * sin, weight);
+    joint[1] = mix(joint[1], down * cos - x * sin - 34, weight);
   }
 
   /** Tint one armour layer toward its impact colour while retaining its shading. */
@@ -175,10 +200,10 @@ export function combatArt(canvas, beast, reducedMotion) {
     ctx.scale(scene.scale, scene.scale);
     ctx.fillStyle = '#140e24a0';
     ctx.beginPath();
-    ctx.ellipse(pose.grab?.slide ?? 0, -2, 36, 8, 0, 0, Math.PI * 2);
+    ctx.ellipse(0, -2, 36, 8, 0, 0, Math.PI * 2);
     ctx.fill();
     if (pose.grab) {
-      ctx.translate(pose.grab.slide, -pose.grab.lift - 34);
+      ctx.translate(0, -pose.grab.lift - 34);
       ctx.rotate(pose.grab.tilt);
       ctx.translate(0, 34);
     } else if (pose.fall > 0) {
@@ -200,11 +225,17 @@ export function combatArt(canvas, beast, reducedMotion) {
       ctx.stroke();
     }
     if (pose.grab) {
-      const { loose, swing } = pose.grab;
+      const { loose, swing, recovery } = pose.grab;
       for (const side of [-1, 1]) {
         const bend = loose * (side === -1 ? 1 : .60);
         const joints = [[side * 10, -32], [side * mix(16, 27, bend), -17 + swing * side * 8],
           [side * mix(20, 37, bend), -3 - bend * 10 - swing * side * 8]];
+        if (recovery) {
+          const groundedKnee = side === recovery.direction;
+          const kneeHeight = groundedKnee ? mix(-6, -17, recovery.rise) : -19;
+          plantGrabJoint(joints[1], side * 17, kneeHeight, pose.grab, recovery.plant);
+          plantGrabJoint(joints[2], side * mix(groundedKnee ? 30 : 22, 20, recovery.rise), -4, pose.grab, recovery.plant);
+        }
         line(joints, '#171326', 14);
         line(joints, leg, 8);
         line(joints.slice(1), shade, 7);
@@ -229,11 +260,15 @@ export function combatArt(canvas, beast, reducedMotion) {
     for (const [side, lift] of [[-1, leftLift], [1, rightLift]]) {
       const joints = arm(side, lift);
       if (pose.grab) {
-        const { loose, swing } = pose.grab;
+        const { loose, swing, recovery } = pose.grab;
         joints[1][0] += side * 8 * loose;
         joints[1][1] -= (9 + side * swing * 12) * loose;
         joints[2][0] += side * (10 + swing * 5) * loose;
         joints[2][1] -= (17 - side * swing * 16) * loose;
+        if (side === recovery?.direction) {
+          plantGrabJoint(joints[1], side * 39, -22, pose.grab, recovery.brace);
+          plantGrabJoint(joints[2], side * 49, -6, pose.grab, recovery.brace);
+        }
       }
       line(joints, '#171326', 17);
       line(joints, armColor, 11);
@@ -545,9 +580,11 @@ export function combatArt(canvas, beast, reducedMotion) {
         else bossEffects.drawEffect(scene, elapsed, effect);
       }
       ctx.globalAlpha = 1;
+      // Keep the Grab arm behind the Ranger's sleeves while the fingers hold the waist.
+      if (cue?.kind === 'grab' && cue.phase === 'held') cues.drawTell(scene, cue, now);
       if (burning) burningRanger(scene, now);
       ranger(scene, aura, auraStage, suit, damagePulse, beamWindUp, pose);
-      if (cue?.phase === 'held') cues.drawTell(scene, cue, now);
+      if (cue?.phase === 'held' && cue.kind !== 'grab') cues.drawTell(scene, cue, now);
       const coating = active.findLast(effect => effect.coatsRanger);
       if (coating) {
         const elapsed = now - coating.now;

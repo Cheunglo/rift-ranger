@@ -1,5 +1,5 @@
 import { breakableShotFlight } from './practice-moves.mjs?v=97';
-import { createPortalArms } from './practice-portals.mjs?v=91';
+import { createPortalArms } from './practice-portals.mjs?v=92';
 
 // Wind-ups and active boss-side effects. All coordinates share the combat canvas.
 const twoPi = Math.PI * 2;
@@ -201,11 +201,13 @@ export function createPracticeCues(ctx, reducedMotion, { line, polygon, mix, ene
   }
 
   /** Lunge from the indicated side and curl the fingers around the Ranger. */
-  function grabArm(scene, side, progress = 1, grip = 0, opening = 1, endpoint) {
+  function grabArm(scene, side, progress = 1, grip = 0, opening = 1, endpoint, wristFlex = 0) {
     const { x, floor, scale, boss } = scene;
     const root = [x + side * Math.min(scene.width * .4, boss.width * .60), floor - 122 * scale];
     const tip = endpoint ?? [x + side * mix(95, 24, progress) * scale, floor - mix(121, 71, progress) * scale];
-    shadowArm(root, tip, scale, opening, grip);
+    const towardFloor = Math.PI / 2 - Math.atan2(tip[1] - root[1], tip[0] - root[0]);
+    const wristBend = Math.atan2(Math.sin(towardFloor), Math.cos(towardFloor)) * wristFlex;
+    shadowArm(root, tip, scale, opening, grip, false, wristBend);
   }
 
   /** Draw a side-to-side web whose tips remain attached to the limbs. */
@@ -351,9 +353,12 @@ export function createPracticeCues(ctx, reducedMotion, { line, polygon, mix, ene
       case 'grab': {
         const held = phase === 'held';
         if (phase === 'throw') {
-          const release = still ? .45 : p;
-          const tip = [x + side * mix(24, 94, release) * s, floor - mix(still ? 94 : 156, 125, release) * s];
-          if (release < .86) grabArm(scene, side, 1, 0, 1 - release, tip);
+          const release = still ? .34 : p;
+          const flick = Math.min(1, release / .24);
+          const recoil = Math.max(0, (release - .36) / .64);
+          const tip = [x + side * mix(24, 79, recoil) * s, floor - ((still ? 94 : 156) - 27 * flick) * s];
+          if (recoil < .9) grabArm(scene, side, 1, (1 - flick) * (.32 + scene.grabRemaining * .22),
+            1 - recoil, tip, flick * (1 - recoil * .65));
         } else if (held) {
           const tip = [x + side * 24 * s, floor - (48 + scene.rangerLift) * s];
           grabArm(scene, side, 1, .32 + scene.grabRemaining * .22, 1, tip);

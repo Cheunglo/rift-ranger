@@ -30,7 +30,7 @@ export function createPortalArms(ctx, { line, mix }) {
   }
 
   /** Open a narrow rift and draw a curling shadow arm towards its target. */
-  function shadowArm(origin, tip, scale, opening = 1, grip = 0, fist = false) {
+  function shadowArm(origin, tip, scale, opening = 1, grip = 0, fist = false, wristBend = 0) {
     const progress = Math.max(0, Math.min(1, opening));
     if (progress === 0) return;
 
@@ -72,6 +72,14 @@ export function createPortalArms(ctx, { line, mix }) {
       ctx.stroke();
 
       ctx.translate(length, 0);
+      if (wristBend) {
+        ctx.beginPath();
+        ctx.arc(0, 0, 11, 0, tau);
+        ctx.fillStyle = '#331945';
+        ctx.fill();
+        ctx.stroke();
+        ctx.rotate(wristBend);
+      }
       if (fist) {
         drawFist();
         ctx.restore();

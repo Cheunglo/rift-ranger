@@ -254,6 +254,41 @@ test('the Grab escape prompt shows inputs remaining even with boss warnings hidd
   assert.equal(await page.locator('#player').getAttribute('value'), '100');
 });
 
+test('the Duelist Grab leaves both Ranger elbows visible on mobile', { timeout: 25000 }, async t => {
+  const page = await openGame(t, { viewport: { width: 390, height: 770 }, hasTouch: true, deviceScaleFactor: 2 });
+  await page.addInitScript(() => { Math.random = () => .9; });
+  const fight = new URL(url);
+  fight.searchParams.set('boss', 'RR1-H-BGP-SPL');
+  await page.goto(fight.href);
+  await page.clock.install();
+  const now = await page.evaluate(() => Date.now());
+  await page.clock.pauseAt(now + 50);
+  await page.locator('#mobile').click();
+  await page.clock.runFor(10400);
+  assert.equal(await page.locator('#boss-name').textContent(), 'The Duelist');
+  assert(await page.locator('#grab-prompt').isVisible());
+
+  const elbows = await page.locator('#combat-fx').evaluate(canvas => {
+    const { width, height } = canvas.getBoundingClientRect();
+    const scale = Math.min(1.3, width / 500, height / 420);
+    const ratio = canvas.width / width;
+    const ctx = canvas.getContext('2d');
+    // At the top of the lift, sample each elbow for the gray suit's sleeve colors.
+    const y = Math.round((height * .95 - (108 + 46) * scale) * ratio);
+    return [-1, 1].map(side => {
+      const x = Math.round((width * .5 + side * 29 * scale) * ratio);
+      const { data } = ctx.getImageData(x - 4, y - 4, 9, 9);
+      let visible = 0;
+      for (let index = 0; index < data.length; index += 4) {
+        const [r, g, b] = data.subarray(index, index + 3);
+        if ((r === 92 && g === 87 && b === 143) || (r === 163 && g === 164 && b === 219)) visible++;
+      }
+      return visible;
+    });
+  });
+  assert(elbows.every(pixels => pixels >= 20), 'Visible sleeve pixels at each elbow: ' + elbows.join(', '));
+});
+
 test('keyboard training keeps the queue row and fight visible together', { timeout: 25000 }, async t => {
   const page = await openGame(t, { viewport: { width: 1024, height: 600 } });
   await page.clock.install();

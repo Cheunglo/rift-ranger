@@ -7,7 +7,6 @@ const twoPi = Math.PI * 2;
 export const poisonShieldDuration = 1050;
 export const poisonCoatDuration = 1320;
 export const grabImpactDuration = 1100;
-export const grabLandingOffset = 48;
 
 /** Bind release and persistent status artwork to the shared arena canvas. */
 export function createPracticeEffects(ctx, reducedMotion, { line, polygon, mix, energySlash }, cues) {
@@ -30,7 +29,7 @@ export function createPracticeEffects(ctx, reducedMotion, { line, polygon, mix, 
   function grabWind(scene, pose, progress) {
     if (reducedMotion.matches) return;
     const { scale: s, floor } = scene;
-    const x = scene.x + pose.slide * s;
+    const x = scene.x;
     const y = floor - (pose.lift + 34) * s;
     ctx.save();
     for (let i = 0; i < 10; i++) {
@@ -47,9 +46,8 @@ export function createPracticeEffects(ctx, reducedMotion, { line, polygon, mix, 
   }
 
   /** Leave a broken rim on the floor as the impact dust and rubble disperse. */
-  function grabCrater(scene, side, elapsed) {
-    const { scale: s } = scene;
-    const x = scene.x - side * grabLandingOffset * s;
+  function grabCrater(scene, elapsed) {
+    const { x, scale: s } = scene;
     const y = scene.floor - 7 * s;
     const still = reducedMotion.matches;
     const burst = still ? .38 : Math.min(1, elapsed / 490);
@@ -370,7 +368,7 @@ export function createPracticeEffects(ctx, reducedMotion, { line, polygon, mix, 
           grabArm(scene, side, 1 - p * .9, 0, 1 - p, shield ? contact : undefined);
           scatter(...contact,p,s,[ice,gold],6);
         } else if (outcome === 'hit') {
-          grabCrater(scene, detail, elapsed);
+          grabCrater(scene, elapsed);
         }
         break;
       case 'meteor':
