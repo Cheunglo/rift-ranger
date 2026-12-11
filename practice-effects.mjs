@@ -11,7 +11,7 @@ export const grabImpactDuration = 1100;
 /** Bind release and persistent status artwork to the shared arena canvas. */
 export function createPracticeEffects(ctx, reducedMotion, { line, polygon, mix }, cues) {
   const { oval, ring, mark, needleOrigin, needleDrill, meteor, meteorRadius, meteorHoldY, meteorArms, grabArm,
-    heart, heartPosition, swirl, web, portalLimb, counterPunch, counterShield, katanaImpact, breakableShotPoint } = cues;
+    heart, heartPosition, swirl, web, portalLimb, counterPunch, counterShield, katanaImpact, katanaShards, breakableShotPoint } = cues;
 
   /** Scatter short-lived fragments from a contact point. */
   function scatter(x, y, p, scale, colors, count = 9) {
@@ -23,6 +23,39 @@ export function createPracticeEffects(ctx, reducedMotion, { line, polygon, mix }
       const size = (2 + i % 3) * scale;
       polygon(colors[i % colors.length], [[px,py-size*2],[px+size,py+size],[px-size,py]]);
     }
+  }
+
+  /** Put the slash contact above the Ranger so it reads at the shield or armour. */
+  function katanaContact(scene, elapsed, outcome) {
+    const { x, floor, scale: s } = scene;
+    const y = floor - 59 * s;
+    if (outcome === 'block') {
+      katanaShards(scene, elapsed);
+      if (elapsed >= 210) return;
+      const p = reducedMotion.matches ? .35 : elapsed / 210;
+      ctx.save();
+      ctx.globalAlpha *= 1 - p;
+      ring(x, y, (12 + p * 27) * s, (6 + p * 11) * s, ice, 3);
+      scatter(x, y, p, s, [ice, '#f4ffff', gold], 7);
+      ctx.restore();
+      return;
+    }
+    if (outcome !== 'hit' || elapsed >= 280) return;
+    const p = reducedMotion.matches ? .28 : elapsed / 280;
+    ctx.save();
+    ctx.globalAlpha *= Math.min(1, (1 - p) * 2.2);
+    for (let i = 0; i < 8; i++) {
+      const reach = 32 + (i * 17) % 51;
+      const rise = 13 + (i * 11) % 48;
+      const px = x + (6 + p * reach) * s;
+      const py = y + (-p * rise + p ** 2 * 69) * s;
+      const size = (2.5 + i % 3) * s;
+      const trail = (1 - p) * (8 + i % 3 * 4) * s;
+      polygon(i % 3 ? '#e5394f' : '#a11934', [
+        [px - trail, py + trail * .28], [px + size, py - size * .52], [px + size * .45, py + size],
+      ]);
+    }
+    ctx.restore();
   }
 
   /** Draw the air rushing up past the Ranger during the downward throw. */
@@ -322,17 +355,9 @@ export function createPracticeEffects(ctx, reducedMotion, { line, polygon, mix }
         if (block) scatter(x,y,p,s,[ice,gold],5);
         break;
       }
-      case 'slash': {
+      case 'slash':
         if (!scene.bossObscured) katanaImpact(scene, elapsed, block);
-        const contact = floor - 59 * s;
-        if (block) {
-          ring(scene.x, contact, (12 + p * 26) * s, (6 + p * 12) * s, ice, 3);
-          scatter(scene.x, contact, p, s, [ice, '#f4ffff', gold], 7);
-        } else if (p < .55) {
-          scatter(scene.x, contact, p * 1.8, s, ['#ffcf9a', '#fff0c5'], 4);
-        }
         break;
-      }
       case 'counter':
         if (outcome === 'counter') {
           scatter(target.x,target.y,p,s,[ice,gold]);
@@ -496,5 +521,5 @@ export function createPracticeEffects(ctx, reducedMotion, { line, polygon, mix }
     }
   }
 
-  return { drawImpact, drawMark, drawRangerStatus, grabWind, poison, poisonCoat };
+  return { drawImpact, drawMark, drawRangerStatus, grabWind, katanaContact, poison, poisonCoat };
 }

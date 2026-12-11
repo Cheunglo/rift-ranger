@@ -1,5 +1,5 @@
-import { createPracticeCues } from './practice-cues.mjs?v=100';
-import { createPracticeEffects, grabImpactDuration, poisonCoatDuration, poisonShieldDuration } from './practice-effects.mjs?v=99';
+import { createPracticeCues } from './practice-cues.mjs?v=101';
+import { createPracticeEffects, grabImpactDuration, poisonCoatDuration, poisonShieldDuration } from './practice-effects.mjs?v=100';
 import { grabLift, grabTiming } from './practice-moves.mjs?v=98';
 import { bossEffectDurations, createBossEffects } from './boss-effects.mjs?v=89';
 
@@ -596,6 +596,8 @@ export function combatArt(canvas, beast, reducedMotion) {
       } else if (practice?.poison) {
         practiceEffects.poison(scene, practice.poison, now, kneel);
       }
+      const katana = active.findLast(effect => effect.kind === 'practice' && effect.strength.kind === 'slash');
+      if (katana) practiceEffects.katanaContact(scene, now - katana.now, katana.strength.outcome);
       ctx.restore();
     },
   };

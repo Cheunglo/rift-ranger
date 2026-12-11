@@ -249,7 +249,32 @@ test('a boss hit flashes while the Flame Breath warning stays active', { timeout
   assert.equal(await healthPulse(health), 0);
 });
 
-test('Basic Slash brings the katana down into a block and banks a Powerwave', { timeout: 20000 }, async t => {
+/** Count the opaque blade, shard, and blood colors on the effects canvas. */
+async function katanaPixels(page) {
+  return page.locator('#combat-fx').evaluate(canvas => {
+    const { width, height } = canvas;
+    const ctx = canvas.getContext('2d');
+    const { data } = ctx.getImageData(0, 0, width, height);
+    const marks = {
+      0xe9faff: { pixels: 0, totalY: 0 },
+      0xd0edff: { pixels: 0, totalY: 0 },
+      0xe5394f: { pixels: 0, totalY: 0 },
+    };
+    for (let index = 0; index < data.length; index += 4) {
+      if (data[index + 3] < 245) continue;
+      const color = (data[index] << 16) | (data[index + 1] << 8) | data[index + 2];
+      const mark = marks[color];
+      if (!mark) continue;
+      mark.pixels++;
+      mark.totalY += Math.floor(index / 4 / width);
+    }
+    const { 0xd0edff: shards, 0xe5394f: blood, 0xe9faff: blade } = marks;
+    return { blade: blade.pixels, bladeY: blade.totalY / blade.pixels / height,
+      shards: shards.pixels, shardY: shards.totalY / shards.pixels / height, blood: blood.pixels };
+  });
+}
+
+test('blocking Basic Slash shatters the blade and banks a Powerwave', { timeout: 20000 }, async t => {
   const page = await openGame(t);
   await page.clock.install();
   await page.locator('#training').click();
@@ -259,33 +284,36 @@ test('Basic Slash brings the katana down into a block and banks a Powerwave', { 
   const now = await page.evaluate(() => Date.now());
   await page.clock.pauseAt(now + 100);
   await page.locator('#training-run-queue').click();
-  const canvas = page.locator('#combat-fx');
-  async function bladeEdgeY() {
-    return canvas.evaluate(canvas => {
-      const ctx = canvas.getContext('2d');
-      const { width, height } = canvas;
-      const { data } = ctx.getImageData(0, 0, width, height);
-      let pixels = 0;
-      let sum = 0;
-      for (let index = 0; index < data.length; index += 4) {
-        if (data[index] !== 233 || data[index + 1] !== 250 || data[index + 2] !== 255 ||
-            data[index + 3] < 245) continue;
-        pixels++;
-        sum += Math.floor(index / 4 / width);
-      }
-      return pixels > 15 ? sum / pixels / height : null;
-    });
-  }
   await page.clock.runFor(550);
-  const raised = await bladeEdgeY();
+  const raised = await katanaPixels(page);
   await page.keyboard.down('s');
   await page.clock.runFor(340);
-  const lowered = await bladeEdgeY();
+  const impact = await katanaPixels(page);
   await page.keyboard.up('s');
-  assert(raised !== null && lowered !== null && lowered > raised + .15,
-    'Katana edge should move down from the raised pose: ' + raised + ', ' + lowered);
+  assert(raised.blade > 15);
+  assert.equal(impact.blade, 0);
+  assert(impact.shards > 15 && impact.shardY > raised.bladeY + .15);
+  assert.equal(impact.blood, 0);
   assert.equal(await page.locator('#player').getAttribute('value'), '100');
   assert.match(await page.locator('#power-stock').textContent(), /Powerwaves: 1/);
+});
+
+test('an unblocked Duelist slash produces blood without breaking the blade', { timeout: 20000 }, async t => {
+  const page = await openGame(t, { viewport: { width: 390, height: 770 }, hasTouch: true });
+  await page.addInitScript(() => { Math.random = () => .9; });
+  const fight = new URL(url);
+  fight.searchParams.set('boss', 'RR1-H-BGP-SPL');
+  await page.goto(fight.href);
+  await page.clock.install();
+  const now = await page.evaluate(() => Date.now());
+  await page.clock.pauseAt(now + 50);
+  await page.locator('#mobile').click();
+  await page.clock.runFor(5080);
+  const impact = await katanaPixels(page);
+  assert(impact.blood > 15);
+  assert(impact.blade > 15);
+  assert.equal(impact.shards, 0);
+  assert.equal(await page.locator('#player').getAttribute('value'), '87');
 });
 
 test('the Grab escape prompt shows inputs remaining even with boss warnings hidden', { timeout: 20000 }, async t => {

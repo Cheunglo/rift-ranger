@@ -244,7 +244,7 @@ export function createPracticeCues(ctx, reducedMotion, { line, polygon, mix }) {
   }
 
   /** Paint a curved steel blade, wrapped handle, and short guard at the shadow fist. */
-  function drawKatana(scene, pose, opacity) {
+  function drawKatana(scene, pose, opacity, broken = false) {
     const { x, floor, scale: s } = scene;
     const origin = [x - 143 * s, floor - 174 * s];
     const fistAngle = pose.angle - .18;
@@ -264,22 +264,27 @@ export function createPracticeCues(ctx, reducedMotion, { line, polygon, mix }) {
     line([[12, -9], [12, 9]], '#24172b', 7);
     line([[12, -8], [12, 8]], gold, 3.5);
 
-    ctx.beginPath();
-    ctx.moveTo(17, -4);
-    ctx.quadraticCurveTo(78, -8, 116, 0);
-    ctx.quadraticCurveTo(97, 7, 17, 4);
-    ctx.closePath();
-    ctx.fillStyle = '#91b5d7';
-    ctx.fill();
-    ctx.lineWidth = 2.5;
-    ctx.strokeStyle = '#201a37';
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.moveTo(18, 2);
-    ctx.quadraticCurveTo(80, 4, 113, 0);
-    ctx.strokeStyle = '#e9faff';
-    ctx.lineWidth = 2.8;
-    ctx.stroke();
+    if (broken) {
+      polygon('#91b5d7', [[17, -4], [31, -4], [27, 0], [30, 4], [17, 4]]);
+      line([[27, 0], [30, 4]], '#d0edff', 1.8);
+    } else {
+      ctx.beginPath();
+      ctx.moveTo(17, -4);
+      ctx.quadraticCurveTo(78, -8, 116, 0);
+      ctx.quadraticCurveTo(97, 7, 17, 4);
+      ctx.closePath();
+      ctx.fillStyle = '#91b5d7';
+      ctx.fill();
+      ctx.lineWidth = 2.5;
+      ctx.strokeStyle = '#201a37';
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(18, 2);
+      ctx.quadraticCurveTo(80, 4, 113, 0);
+      ctx.strokeStyle = '#e9faff';
+      ctx.lineWidth = 2.8;
+      ctx.stroke();
+    }
     ctx.restore();
 
     shadowArm(origin, wrist, s, 1, 0, true, Math.atan2(Math.sin(flex), Math.cos(flex)));
@@ -302,7 +307,7 @@ export function createPracticeCues(ctx, reducedMotion, { line, polygon, mix }) {
     drawKatana(scene, katanaPose(scene, raise, swing), opacity);
   }
 
-  /** Recoil from a guard or follow through before pulling the sword back. */
+  /** Pull the sword back, leaving just a jagged stump after a block. */
   function katanaImpact(scene, elapsed, block) {
     const still = reducedMotion.matches;
     const recovery = still ? 0 : Math.max(0, (elapsed - 95) / 260);
@@ -310,7 +315,34 @@ export function createPracticeCues(ctx, reducedMotion, { line, polygon, mix }) {
     const settle = still ? 0 : Math.min(1, elapsed / 95);
     const pose = katanaPose(scene, 1 - recovery, 1 - recovery);
     pose.angle += block ? -.30 * settle * (1 - recovery) : .18 * settle * (1 - recovery);
-    drawKatana(scene, pose, 1 - recovery);
+    drawKatana(scene, pose, 1 - recovery, block);
+  }
+
+  /** Break the blade along its contact pose and throw the shards out from the guard. */
+  function katanaShards(scene, elapsed) {
+    if (elapsed >= 370) return;
+    const p = reducedMotion.matches ? .28 : elapsed / 370;
+    const { scale: s } = scene;
+    const blade = katanaPose(scene, 1, 1);
+    const cos = Math.cos(blade.angle);
+    const sin = Math.sin(blade.angle);
+    ctx.save();
+    ctx.globalAlpha *= Math.min(1, (1 - p) * 2.1);
+    for (let i = 0; i < 7; i++) {
+      const reach = 34 + i * 12;
+      const side = i % 2 === 0 ? 1 : -1;
+      const x = blade.x + (cos * reach + side * (8 + p * (34 + i * 7))) * s;
+      const y = blade.y + (sin * reach - p * (29 + i * 6) + p ** 2 * 76) * s;
+      const length = 6.5 - i * .45;
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(blade.angle + side * (.24 + p * 3.1));
+      ctx.scale(s, s);
+      polygon('#5d779d', [[-length, -3], [length, -2], [length - 3, 4], [-length + 2, 3]]);
+      polygon('#d0edff', [[-length, -3], [length, -2], [0, 1], [-length + 2, 3]]);
+      ctx.restore();
+    }
+    ctx.restore();
   }
 
   /** Pull back a closed fist, then drive its knuckles to the contact point. */
@@ -563,5 +595,5 @@ export function createPracticeCues(ctx, reducedMotion, { line, polygon, mix }) {
   }
 
   return { oval, ring, mark, needleOrigin, needleDrill, meteor, meteorRadius, meteorHoldY, meteorArms, grabArm, kite,
-    swirl, heart, heartPosition, web, portalLimb, counterPunch, counterShield, katanaImpact, breakableShotPoint, drawTell, smoke };
+    swirl, heart, heartPosition, web, portalLimb, counterPunch, counterShield, katanaImpact, katanaShards, breakableShotPoint, drawTell, smoke };
 }
