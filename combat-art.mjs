@@ -215,25 +215,37 @@ export function combatArt(canvas, beast, reducedMotion) {
     };
   }
 
-  /** Let a missed Aftershock tip and push the Ranger over before they stand again. */
+  /** Pitch back towards the foreground, then roll onto a hand to get up. */
   function aftershockPose(fall, now, acting) {
     if (fall?.kind !== 'aftershock') return null;
     const elapsed = now - fall.now;
     const direction = fall.side;
-    if (reducedMotion.matches) return elapsed < 220 ? floorRecovery(0, direction, true) : null;
-    if (elapsed >= 735 || (acting && elapsed >= 230)) return null;
-    if (elapsed >= 190) {
-      const recovery = floorRecovery((elapsed - 190) * 1.26, direction, false);
-      recovery.slide = direction * 23 * (1 - easeBetween(elapsed, 330, 735));
-      return recovery;
+    const landing = 210;
+    const back = Math.PI * .5;
+    if (reducedMotion.matches) {
+      return elapsed < 220 ? { lift: -8, tilt: 0, pitch: back, loose: 1, swing: -1 } : null;
     }
-    const drive = easeBetween(elapsed, 0, 190);
+    if (elapsed >= 755 || (acting && elapsed >= 230)) return null;
+    if (elapsed >= landing) {
+      const roll = easeBetween(elapsed, 242, 405);
+      const recovery = floorRecovery((elapsed - landing) * 1.26, direction, false);
+      const contact = easeBetween(roll, .82, 1);
+      return {
+        ...recovery,
+        lift: mix(-8 + 6 * Math.sin(Math.PI * Math.min(1, (elapsed - landing) / 120)), recovery.lift, roll),
+        tilt: recovery.tilt * roll,
+        pitch: back * (1 - roll),
+        recovery: { ...recovery.recovery, brace: recovery.recovery.brace * contact, plant: recovery.recovery.plant * contact },
+      };
+    }
+    const drive = easeBetween(elapsed, 0, landing);
     return {
-      slide: direction * 23 * drive,
-      lift: -13 * drive + 7 * Math.sin(Math.PI * drive),
-      tilt: direction * grabThrowTilt.at(-1) * drive,
-      loose: drive, swing: -drive,
-      flail: grabFlail(drive, direction),
+      lift: -8 * drive + 9 * Math.sin(Math.PI * drive),
+      tilt: direction * .13 * Math.sin(Math.PI * drive),
+      pitch: back * drive,
+      loose: drive,
+      swing: Math.sin(drive * Math.PI * 1.5),
+      flail: grabFlail(drive, direction, 1 + .36 * Math.sin(Math.PI * drive)),
     };
   }
 
@@ -251,7 +263,6 @@ export function combatArt(canvas, beast, reducedMotion) {
 
   /** Blend a joint toward a floor-relative point in the tilted Ranger's local space. */
   function plantGrabJoint(joint, x, y, grab, weight) {
-    x -= grab.slide ?? 0;
     const down = y + grab.lift + 34;
     const cos = Math.cos(grab.tilt);
     const sin = Math.sin(grab.tilt);
@@ -300,8 +311,25 @@ export function combatArt(canvas, beast, reducedMotion) {
     const leg = pulseTint(suit.leg, suit.pulse, tint);
     const light = pulseTint(suit.light, suit.pulse, tint);
     const shade = pulseTint(suit.shade, suit.pulse, tint);
+    const pitch = pose.grab?.pitch ?? 0;
+    const depth = Math.cos(pitch) - .42 * Math.sin(pitch);
+    const projectY = y => (y + 34) * depth - 34;
+    const projectLimb = (joints, side) => {
+      if (!pitch) return joints;
+      const rootY = joints[0][1];
+      // Limbs tumble through different depths even when the torso is nearly edge-on.
+      const limbDepth = Math.max(-1, Math.min(1, depth + side * .54 * Math.sin(2 * pitch)));
+      return joints.map(([x, y]) => [x, projectY(rootY) + (y - rootY) * limbDepth]);
+    };
+    /** Foreshorten each plate about its center while retaining its edge thickness. */
+    const projectPlate = center => {
+      if (!pitch) return;
+      ctx.translate(0, projectY(center));
+      ctx.scale(1, Math.max(.31, Math.abs(depth)));
+      ctx.translate(0, -center);
+    };
     ctx.save();
-    ctx.translate(scene.x + (pose.grab?.slide ?? 0) * scene.scale, scene.floor);
+    ctx.translate(scene.x, scene.floor);
     ctx.scale(scene.scale, scene.scale);
     ctx.fillStyle = '#140e24a0';
     ctx.beginPath();
@@ -342,9 +370,10 @@ export function combatArt(canvas, beast, reducedMotion) {
           plantGrabJoint(joints[1], side * 17, kneeHeight, pose.grab, recovery.plant);
           plantGrabJoint(joints[2], side * mix(groundedKnee ? 30 : 22, 20, recovery.rise), -4, pose.grab, recovery.plant);
         }
-        line(joints, '#171326', 14);
-        line(joints, leg, 8);
-        line(joints.slice(1), shade, 7);
+        const visible = projectLimb(joints, -side);
+        line(visible, '#171326', 14);
+        line(visible, leg, 8);
+        line(visible.slice(1), shade, 7);
       }
     } else if (kneel > .01) {
       // Rear view: the right knee touches the floor while the left foot stays planted.
@@ -371,19 +400,25 @@ export function combatArt(canvas, beast, reducedMotion) {
         bendGrabLimb(joints, [upper - side * .35 * loose, lower + side * .30 * loose], armLengths);
         if (side === recovery?.direction) braceGrabArm(joints, side, pose.grab);
       }
-      line(joints, '#171326', 17);
-      line(joints, armColor, 11);
-      line(joints.slice(1), shade, 7);
-      const [handX, handY] = joints[2];
+      const visible = projectLimb(joints, side);
+      line(visible, '#171326', 17);
+      line(visible, armColor, 11);
+      line(visible.slice(1), shade, 7);
+      const [handX, handY] = visible[2];
       ctx.fillStyle = '#e8ff75';
       ctx.fillRect(handX - 4, handY - 4, 8, 8);
     }
+    ctx.save();
+    projectPlate(-50);
     polygon('#171326', [[-21,-70],[21,-70],[25,-60],[19,-33],[13,-27],[-13,-27],[-19,-33],[-25,-60]]);
     polygon(plate, [[-19,-67],[19,-67],[22,-60],[15,-37],[-15,-37],[-22,-60]]);
     polygon(shade, [[-15,-37],[15,-37],[12,-31],[-12,-31]]);
     polygon('#4b416f', [[0,-61],[9,-54],[0,-44],[-9,-54]]);
     polygon('#e8ff75', [[0,-58],[5,-54],[0,-48],[-5,-54]]);
+    practiceEffects.drawMark(pose.marks);
+    ctx.restore();
     ctx.save();
+    projectPlate(-82);
     if (pose.grab?.flail) {
       ctx.translate(0, -71);
       ctx.rotate(pose.grab.flail.head);
@@ -393,7 +428,6 @@ export function combatArt(canvas, beast, reducedMotion) {
     polygon(helmet, [[-13,-85],[-9,-90],[9,-90],[13,-85],[12,-76],[8,-72],[-8,-72],[-12,-76]]);
     polygon('#e8ff75', [[-2,-89],[2,-89],[2,-75],[-2,-75]]);
     ctx.restore();
-    practiceEffects.drawMark(pose.marks);
     practiceEffects.drawRangerStatus(pose);
     if (beamWindUp) {
       line([[-10, -55], [10, -55]], '#fff5dd', 2);

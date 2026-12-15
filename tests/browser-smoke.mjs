@@ -529,6 +529,48 @@ test('the Grab throw and recovery keep both arm segments the same length', { tim
   }
 });
 
+test('Aftershock pitches the Ranger toward the foreground along the arena centerline', { timeout: 15000 }, async t => {
+  const page = await openGame(t, { viewport: { width: 390, height: 770 } });
+  const poses = await page.evaluate(async () => {
+    const art = new URL('./combat-art.mjs', location.href).href;
+    const bodies = new URL('./boss-bodies.mjs', location.href).href;
+    const [{ combatArt }, { bossBodies }] = await Promise.all([import(art), import(bodies)]);
+    const canvas = document.querySelector('#combat-fx');
+    const ctx = canvas.getContext('2d');
+    const renderer = combatArt(canvas, document.querySelector('#beast'), { matches: false });
+    const frame = {
+      left: false, right: false, aura: 0, inhale: null, anchors: bossBodies.H.anchors,
+      suit: { plate: '#e71385', helmet: '#152ae7', arm: '#a3a4db', leg: '#8183bd', light: '#a6a7df', shade: '#5c578f' },
+    };
+    function sample(now, fall) {
+      renderer.render(now, { ...frame, practice: { smoke: 0, fall } });
+      const { width, height } = canvas;
+      const { data } = ctx.getImageData(0, 0, width, height);
+      const chest = { x: 0, y: 0, count: 0 };
+      const helmet = { x: 0, y: 0, count: 0 };
+      for (let index = 0; index < data.length; index += 4) {
+        const color = (data[index] << 16) | (data[index + 1] << 8) | data[index + 2];
+        const part = color === 0xe71385 ? chest : color === 0x152ae7 ? helmet : null;
+        if (!part) continue;
+        part.x += index / 4 % width;
+        part.y += Math.floor(index / 4 / width);
+        part.count++;
+      }
+      return { chestX: chest.x / chest.count, chestY: chest.y / chest.count, helmetY: helmet.y / helmet.count };
+    }
+    return [sample(0), ...[-1, 1].map((side, index) => {
+      const start = 100 + 1000 * index;
+      return sample(start + 210, { kind: 'aftershock', now: start, side });
+    })];
+  });
+  const [standing, ...landed] = poses;
+  assert(standing.helmetY < standing.chestY);
+  for (const pose of landed) {
+    assert(pose.helmetY > pose.chestY + 4, 'The helmet should come down in front of the chest.');
+    assert(Math.abs(pose.chestX - standing.chestX) < 2, 'The torso should stay centered along the wave’s path.');
+  }
+});
+
 test('keyboard training keeps the queue row and fight visible together', { timeout: 25000 }, async t => {
   const page = await openGame(t, { viewport: { width: 1024, height: 600 } });
   await page.clock.install();
