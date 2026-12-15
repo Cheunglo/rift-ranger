@@ -59,13 +59,13 @@ To choose an exact fight, paste its **Fight ID** under **Boss options** before s
 
 The parser checks the body, move set, and lock count. Iron Beetle requires four letters, such as `RR1-B-LFS-PSPL`. Rift Slime requires two distinct letters, such as `RR1-G-LFS-PL`. Other bodies require three distinct letters. Iron Beetle’s three standard locks must also be distinct.
 
-For example, `RR1-T-AMP-SPL` selects Barkjaw with Aftershock, Meteor, and Poison.
+For example, `RR1-T-AMP-SPL` selects Barkjaw with Tsunami, Meteor, and Poison.
 
 | Regular | Special | Status |
 | --- | --- | --- |
 | `L` Eye Lasers | `F` Flame Breath | `S` Shout |
 | `N` Needle | `G` Directional Grab | `C` Confusion |
-| `A` Aftershock | `M` Meteor | `M` Smokescreen |
+| `A` Tsunami | `M` Meteor | `M` Smokescreen |
 | `R` Rapid Fire | `C` Regen Cocoon | `W` Web |
 | `B` Basic Slash | `R` Reflect | `P` Poison |
 | `S` Breakable Shot | `H` Health Swap | `R` Arena Rotation |

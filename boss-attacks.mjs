@@ -1,4 +1,4 @@
-import { practiceMoves } from './practice-moves.mjs?v=97';
+import { practiceMoves } from './practice-moves.mjs?v=99';
 import { attackGapOffset, bossProfiles } from './boss-profiles.mjs?v=64';
 
 // Owns boss attack timing, tells, and charge changes. The round applies hits and effects.

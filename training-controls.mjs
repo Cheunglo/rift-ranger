@@ -1,4 +1,4 @@
-import { trainingMoves } from './boss-attacks.mjs?v=97';
+import { trainingMoves } from './boss-attacks.mjs?v=98';
 
 const queueLimit = 3;
 

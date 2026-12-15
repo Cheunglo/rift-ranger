@@ -3,14 +3,14 @@
 import {
   coolFlame, moveSlot, openingStrike, randomWarningStart, scheduleNextStrike,
   scheduleTutorialFlame, strikeOutcome, takeDueComboLaser, updateFlameCombo, warningDuration,
-} from './boss-attacks.mjs?v=97';
+} from './boss-attacks.mjs?v=98';
 import { bossHit, bossLocksForOrder, lockRequirement } from './boss-locks.mjs?v=64';
 import { attackDamage } from './boss-profiles.mjs?v=64';
 import { gestures } from './controls.mjs?v=69';
-import { createTrainingDrill, createTutorialDrill } from './round-drills.mjs?v=98';
+import { createTrainingDrill, createTutorialDrill } from './round-drills.mjs?v=99';
 import { createManualWindUp } from './manual-wind-up.mjs?v=75';
-import { createPracticeCombat } from './practice-combat.mjs?v=102';
-import { practiceMoves } from './practice-moves.mjs?v=97';
+import { createPracticeCombat } from './practice-combat.mjs?v=103';
+import { practiceMoves } from './practice-moves.mjs?v=99';
 
 // All timing values are milliseconds. The animation loop uses one clock.
 const battleTiming = {

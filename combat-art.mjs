@@ -1,6 +1,6 @@
-import { createPracticeCues } from './practice-cues.mjs?v=103';
+import { createPracticeCues } from './practice-cues.mjs?v=104';
 import { createPracticeEffects, grabImpactDuration, poisonCoatDuration, poisonShieldDuration } from './practice-effects.mjs?v=104';
-import { grabLift, grabTiming } from './practice-moves.mjs?v=98';
+import { grabLift, grabTiming } from './practice-moves.mjs?v=99';
 import { bossEffectDurations, createBossEffects } from './boss-effects.mjs?v=90';
 
 const grabThrowTilt = [0, .33, .94, 1.84, 1.54];

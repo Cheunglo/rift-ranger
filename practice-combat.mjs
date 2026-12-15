@@ -1,5 +1,5 @@
 import { attackDamage } from './boss-profiles.mjs?v=64';
-import { breakableShotFlight, grabLift, grabTiming, practiceMoves } from './practice-moves.mjs?v=98';
+import { breakableShotFlight, grabLift, grabTiming, practiceMoves } from './practice-moves.mjs?v=99';
 
 const reflectActiveMessage = 'Reflect active · watch for a returning attack';
 const reflectReturnDelay = 1100;

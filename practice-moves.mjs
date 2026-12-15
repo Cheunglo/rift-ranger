@@ -10,7 +10,7 @@ export function grabLift(elapsed) {
 
 export const practiceMoves = {
   needle: { name: 'Needle', slot: 'regular', tell: 950, hint: 'Charge Aura, or Block with gold Aura.', damage: 11 },
-  aftershock: { name: 'Aftershock', slot: 'regular', tell: 1100, hint: 'Block both ground pulses.', damage: 9 },
+  aftershock: { name: 'Tsunami', slot: 'regular', tell: 1100, hint: 'Block both waves.', damage: 9 },
   rapid: { name: 'Rapid Fire', slot: 'regular', tell: 950, hint: 'Block the whole burst.', damage: 6 },
   slash: { name: 'Basic Slash', slot: 'regular', tell: 850, hint: 'Block the swing.', damage: 13 },
   shot: { name: 'Breakable Shot', slot: 'regular', tell: 750, hint: 'Slash the orb in flight, or Block the shot.', damage: 15 },

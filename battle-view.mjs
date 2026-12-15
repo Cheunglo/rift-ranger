@@ -4,9 +4,9 @@ import {
   renderAura, renderBossLabel, renderBossLocks, renderBossName, renderHealth, renderHealthPulse, renderPose,
   renderPowerStock, resetHud, setBattleHudVisible, setMobileHud, shakenStatus, showBattleWarning,
 } from './battle-hud.mjs?v=79';
-import { attackTell } from './boss-attacks.mjs?v=97';
+import { attackTell } from './boss-attacks.mjs?v=98';
 import { paintBoss } from './boss-bodies.mjs?v=82';
-import { combatArt } from './combat-art.mjs?v=108';
+import { combatArt } from './combat-art.mjs?v=109';
 import { createRangerColorPicker } from './ranger-colors.mjs?v=77';
 import { lessons } from './tutorial.mjs?v=77';
 

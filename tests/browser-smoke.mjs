@@ -727,6 +727,11 @@ test('a link can prefill a fight ID', { timeout: 15000 }, async t => {
   await page.locator('#keyboard').click();
   assert.equal(await page.locator('#boss-name').textContent(), 'Iron Beetle');
   assert.equal(await page.locator('#lock-remaining').textContent(), '2 laser credits left');
+  assert.deepEqual(await page.locator('#fight-moveset dd').allTextContents(), ['Tsunami', 'Meteor', 'Poison']);
+  await page.locator('#exit').click();
+  await page.locator('#training').click();
+  await page.locator('#mobile').click();
+  assert.equal(await page.locator('#training-move option[value="aftershock"]').textContent(), 'Tsunami');
 });
 
 test('Random boss uses the rolled attacks and pasting its ID replays them', { timeout: 20000 }, async t => {
