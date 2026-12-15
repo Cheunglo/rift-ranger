@@ -9,7 +9,7 @@ const idle = () => null;
 const media = { readPose: idle, readAudio: idle };
 
 /** Run combat on a deterministic frame clock with the real wind-ups. */
-function runCombat(session, id, mode) {
+function runCombat(session, id, mode, devices = media) {
   let clock = 0;
   const impacts = [];
   const fight = parseFightId(id);
@@ -24,7 +24,7 @@ function runCombat(session, id, mode) {
     const end = clock + ms;
     while (clock < end) {
       clock = Math.min(end, clock + 10);
-      if (round.step(clock, media)) round.continueTraining(clock);
+      if (round.step(clock, devices)) round.continueTraining(clock);
     }
   }
 
@@ -408,7 +408,7 @@ test('the delayed Aftershock pulse, Counter retaliation and Reflect return have 
   round.advance(310);
   round.hold('basic');
   assert.equal(round.state.hp.enemy, 100);
-  round.advance(500);
+  round.advance(1100);
   assert.ok(round.state.hp.player < 91);
 });
 
@@ -418,7 +418,7 @@ test('Reflect banks a Powerwave for each blocked return', () => {
   round.advance(310);
   for (let i = 1; i <= 2; i++) {
     round.hold('basic');
-    round.hold('guard', 550);
+    round.hold('guard', 1120);
     assert.equal(round.state.powerCharges, i);
   }
   assert.equal(round.state.hp.player, 100);
@@ -427,7 +427,7 @@ test('Reflect banks a Powerwave for each blocked return', () => {
   missed.queue('reflect');
   missed.advance(310);
   missed.hold('basic');
-  missed.advance(550);
+  missed.advance(1120);
   assert.equal(missed.state.hp.player, 90);
   assert.equal(missed.state.powerCharges, 0);
 
@@ -437,7 +437,7 @@ test('Reflect banks a Powerwave for each blocked return', () => {
   wave.advance(310);
   wave.hold('power');
   assert.equal(wave.state.powerCharges, 0);
-  wave.hold('guard', 550);
+  wave.hold('guard', 1120);
   assert.equal(wave.state.powerCharges, 1);
 
   const gold = training();
@@ -446,7 +446,7 @@ test('Reflect banks a Powerwave for each blocked return', () => {
   gold.advance(310);
   gold.hold('beam');
   gold.start('guard');
-  gold.advance(550);
+  gold.advance(1120);
   assert.equal(gold.state.powerCharges, 1);
   assert.equal(gold.state.hp.player, 84);
   assert.equal(gold.state.keyboardGuardBroken, true);
@@ -457,34 +457,80 @@ test('Reflect warns before the third return, which pierces a formed shield', () 
   const round = training();
   round.queue('reflect');
   round.advance(310);
-  for (let i = 0; i < 2; i++) {
-    round.hold('basic');
-    round.hold('guard', 505);
-  }
+  round.hold('basic');
+  round.hold('basic');
   assert.equal(round.cue().piercing, true);
-  assert.equal(round.state.powerCharges, 2);
-
   round.hold('basic');
   assert.equal(round.cue().piercing, false);
+  const piercing = round.state.reflected[2];
+  assert.equal(piercing.piercing, true);
+  round.hold('basic');
   round.start('guard');
-  round.advance(505);
+  round.advance(700);
   assert.equal(round.state.keyboardGuard, true);
-  assert.equal(round.state.hp.player, 86);
   assert.equal(round.state.powerCharges, 2);
+  assert.equal(round.state.hp.player, 100);
+  round.advance(210);
+  assert.equal(round.state.hp.player, 100 - piercing.damage * 2);
+  assert.equal(round.state.powerCharges, 2);
+  round.advance(210);
+  assert.equal(round.state.powerCharges, 3);
+  assert.equal(round.state.hp.player, 100 - piercing.damage * 2);
   round.stop('guard');
 
-  round.hold('basic');
-  round.hold('guard', 505);
-  assert.equal(round.state.powerCharges, 3);
-  assert.equal(round.state.hp.player, 86);
-
-  round.advance(1000);
+  round.advance(1650);
   round.queue('reflect');
   round.advance(310);
   round.hold('basic');
-  round.hold('guard', 505);
+  round.hold('guard', 1120);
   assert.equal(round.cue().piercing, false);
   assert.equal(round.state.powerCharges, 4);
+});
+
+test('a camera player can lower their Slash arm and then raise a guard before Reflect returns', () => {
+  let raisedArm = 'right';
+  const devices = {
+    readAudio: idle,
+    readPose() {
+      const points = [];
+      for (const [side, shoulder, wrist, x] of [['left', 11, 15, .35], ['right', 12, 16, .65]]) {
+        points[shoulder] = { x, y: .55, visibility: 1 };
+        points[wrist] = { x, y: raisedArm === side ? .30 : .72, visibility: 1 };
+      }
+      return { points };
+    },
+  };
+  const round = runCombat('training', 'RR1-R-LFS-SPL', 'camera', devices);
+  raisedArm = null;
+  round.queue('reflect');
+  round.advance(310);
+  raisedArm = 'right';
+  round.advance(140);
+  const reflection = round.state.reflected[0];
+  assert.equal(reflection.at - reflection.start, 1100);
+  raisedArm = null;
+  round.advance(640);
+  assert.equal(round.state.hp.player, 100);
+  raisedArm = 'left';
+  round.advance(470);
+  assert.equal(round.state.hp.player, 100);
+  assert.equal(round.state.powerCharges, 1);
+  assert.equal(round.state.reflected.length, 0);
+});
+
+test('Reflect keeps a late return queued after the silver rim goes out', () => {
+  const round = training();
+  round.queue('reflect', 'grab');
+  round.advance(3040);
+  round.hold('basic');
+  const reflection = round.state.reflected[0];
+  round.advance(580);
+  assert.equal(round.cue().phase, 'drain');
+  assert.equal(round.state.reflected[0], reflection);
+  round.hold('guard', 550);
+  assert.equal(round.state.powerCharges, 1);
+  assert.equal(round.state.hp.player, 100);
+  assert.equal(round.impacts.find(({ detail }) => detail?.outcome === 'return-block').now, reflection.at);
 });
 
 test('Confusion leaves Aura in place and Heal through its remapped control clears it', () => {

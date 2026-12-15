@@ -154,6 +154,36 @@ export function createPracticeEffects(ctx, reducedMotion, { line, polygon, mix }
     ctx.restore();
   }
 
+  /** Hold the caught attack at the boss, then show it crossing the arena before contact. */
+  function reflectReturn(scene, reflection, now, guard) {
+    const { action, piercing, start, at } = reflection;
+    const { target, scale: s } = scene;
+    const still = reducedMotion.matches;
+    const charge = Math.max(0, Math.min(1, (now - start) / (at - start)));
+    const flight = Math.max(0, Math.min(1, 1 - (at - now) / 340));
+    const travel = still ? (flight ? .55 : 0) : flight ** 1.25;
+    const [endX, endY] = guard && !piercing ? scene.guardCenter : [scene.x, scene.floor - 55 * s];
+    const x = mix(target.x, endX, travel);
+    const y = mix(target.y, endY, travel);
+    const color = piercing ? '#ff647b' : ice;
+    if (flight === 0) {
+      const radius = (27 - charge * 11) * s;
+      ring(x, y, radius, radius * .8, piercing ? '#ff647b9c' : '#b9eaff9c', 2);
+    } else {
+      const tail = Math.max(0, travel - .16);
+      line([[mix(target.x, endX, tail), mix(target.y, endY, tail)], [x, y]],
+        piercing ? '#ff647b80' : '#b9eaff80', 4 * s);
+    }
+    if (action === 'basic') crescent(x, y, (17 + charge * 10) * s, color);
+    else if (action === 'power') {
+      ring(x, y, (14 + charge * 13) * s, (7 + charge * 6) * s, color, 3.5);
+      ring(x, y, (9 + charge * 8) * s, (4 + charge * 4) * s, color, 2);
+    } else {
+      oval(x, y, (6 + charge * 6) * s, (6 + charge * 6) * s, color);
+      oval(x, y, 4 * s, 4 * s, '#fff6f4');
+    }
+  }
+
   /** Draw falling, rebounding, and shattering Meteor outcomes. */
   function meteorImpact(scene, p, outcome, detail) {
     const { x, floor, scale: s, target } = scene;
@@ -439,20 +469,15 @@ export function createPracticeEffects(ctx, reducedMotion, { line, polygon, mix }
         const { action, piercing } = detail;
         const returnColor = piercing ? '#ff526c' : ice;
         if (outcome === 'collect') {
-          if (action === 'basic') crescent(target.x,target.y,27*s,returnColor);
-          else if (action === 'power') ring(target.x,target.y,(12+p*28)*s,14*s,returnColor);
-          else oval(target.x,target.y,10*s,10*s,piercing ? returnColor : '#fbffff');
+          ring(target.x, target.y, (18 + p * 25) * s, (12 + p * 19) * s, returnColor, 2.5);
         } else if (action === 'beam') {
-          line([[target.x,target.y],[x,y]], piercing ? returnColor : '#f5c9ff', 10*s);
-          line([[target.x,target.y],[x,y]], '#fff', 3*s);
+          ring(x, y, (8 + p * 20) * s, (8 + p * 15) * s, returnColor, 3.5);
+        } else if (action === 'basic') {
+          crescent(x, y, (26 + p * 14) * s, returnColor);
         } else {
-          const travel = piercing && !reducedMotion.matches ? Math.min(1, elapsed / 140) : 1;
-          const px = mix(target.x, x, travel);
-          const py = mix(target.y, y, travel);
-          if (action === 'basic') crescent(px,py,40*s,piercing ? returnColor : '#f6f9ff');
-          else ring(px, py,(19+p*46)*s,(9+p*11)*s,returnColor,5);
+          ring(x, y, (19 + p * 46) * s, (9 + p * 11) * s, returnColor, 5);
         }
-        if (block) scatter(x,y,p,s,[ice,gold]);
+        if (block) scatter(x, y, p, s, [ice,gold]);
         break;
       }
       case 'swap': {
@@ -550,5 +575,5 @@ export function createPracticeEffects(ctx, reducedMotion, { line, polygon, mix }
     }
   }
 
-  return { drawImpact, drawMark, drawRangerStatus, grabWind, katanaContact, poison, poisonCoat };
+  return { drawImpact, drawMark, drawRangerStatus, grabWind, katanaContact, poison, poisonCoat, reflectReturn };
 }

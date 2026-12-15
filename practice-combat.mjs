@@ -2,6 +2,7 @@ import { attackDamage } from './boss-profiles.mjs?v=64';
 import { breakableShotFlight, grabLift, grabTiming, practiceMoves } from './practice-moves.mjs?v=98';
 
 const reflectActiveMessage = 'Reflect active · watch for a returning attack';
+const reflectReturnDelay = 1100;
 const remappableActions = ['guard', 'basic', 'beam', 'power'];
 // These are the nine layouts in which all four inputs change action.
 const confusionLayouts = [
@@ -154,7 +155,10 @@ export function createPracticeCombat(round, combat) {
     while (round.reflected?.length && now >= round.reflected[0].at && !round.finished) {
       const result = round.reflected.shift();
       const stopped = guard && !result.piercing;
-      effect(now, stopped ? 'return-block' : 'return-hit', { action: result.action, piercing: result.piercing });
+      combat.effect('practice', now, {
+        kind: 'reflect', outcome: stopped ? 'return-block' : 'return-hit',
+        detail: { action: result.action, piercing: result.piercing },
+      });
       if (!stopped) {
         directHit(result.damage * 2, now);
       } else {
@@ -271,10 +275,15 @@ export function createPracticeCombat(round, combat) {
         rearmCocoonLock(current.startHp);
         break;
       }
-      case 'reflect':
+      case 'reflect': {
         if (name === 'tell') return phase('active', now, 3000, { returns: 0, message: reflectActiveMessage });
-        if (name === 'active') return phase('drain', now, 530, { message: 'Reflect ended · watch for any returning attacks' });
+        if (name === 'active') {
+          const lastReturn = round.reflected.at(-1);
+          const drain = lastReturn ? Math.max(530, lastReturn.at - now) : 530;
+          return phase('drain', now, drain, { message: 'Reflect ended · watch for any returning attacks' });
+        }
         break;
+      }
       case 'swap': {
         const { player, enemy } = round.hp;
         if (!round.training && (player <= enemy || enemy >= round.maxHp.enemy)) break;
@@ -399,7 +408,7 @@ export function createPracticeCombat(round, combat) {
       const piercing = ++current.returns === 3;
       current.piercing = current.returns === 2;
       current.message = current.piercing ? 'Red rim · the next return pierces Block' : reflectActiveMessage;
-      round.reflected.push({ action, damage, stage, piercing, at: now + 480 });
+      round.reflected.push({ action, damage, stage, piercing, start: now, at: now + reflectReturnDelay });
       effect(now, 'collect', { action, piercing });
       return piercing ? 'Piercing reflection incoming' : 'Attack reflected · Block the return';
     }

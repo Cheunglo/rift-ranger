@@ -1,5 +1,5 @@
 import { createPracticeCues } from './practice-cues.mjs?v=103';
-import { createPracticeEffects, grabImpactDuration, poisonCoatDuration, poisonShieldDuration } from './practice-effects.mjs?v=102';
+import { createPracticeEffects, grabImpactDuration, poisonCoatDuration, poisonShieldDuration } from './practice-effects.mjs?v=103';
 import { grabLift, grabTiming } from './practice-moves.mjs?v=98';
 import { bossEffectDurations, createBossEffects } from './boss-effects.mjs?v=90';
 
@@ -708,6 +708,7 @@ export function combatArt(canvas, beast, reducedMotion) {
         drawFrameEffect(scene, now, effect);
       }
       ctx.globalAlpha = 1;
+      if (practice?.reflection) practiceEffects.reflectReturn(scene, practice.reflection, now, guard);
       // Keep the Grab arm behind the Ranger's sleeves while the fingers hold the waist.
       if (cue?.kind === 'grab' && cue.phase === 'held') cues.drawTell(scene, cue, now);
       if (burning) burningRanger(scene, now);
