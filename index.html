@@ -6,8 +6,8 @@
   <meta name="theme-color" content="#101018">
   <meta name="description" content="A webcam-powered arcade boss fight.">
   <title>Rift Ranger</title>
-  <link rel="stylesheet" href="./style.css?v=90">
-  <script type="module" src="./game.mjs?v=110"></script>
+  <link rel="stylesheet" href="./style.css?v=91">
+  <script type="module" src="./game.mjs?v=111"></script>
 </head>
 <body>
   <main>
@@ -73,11 +73,6 @@
           <output id="grab-remaining" role="status"></output>
           <progress id="grab-progress" aria-label="Escape progress" max="3" value="0"></progress>
           <span id="grab-instruction"></span>
-        </div>
-        <div id="reflect-prompt" hidden>
-          <output id="reflect-status" role="status"></output>
-          <progress id="reflect-progress" aria-label="Time until reflection hits" max="1" value="0"></progress>
-          <span id="reflect-instruction"></span>
         </div>
         <div id="camera-frame" class="camera-frame" hidden><video id="camera" muted playsinline aria-label="Mirrored camera preview"></video><canvas id="tracking-points" aria-hidden="true"></canvas><span>LIVE</span></div>
         <div id="battle-feedback" hidden>

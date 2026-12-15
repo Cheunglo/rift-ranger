@@ -365,7 +365,7 @@ test('an unblocked Duelist slash produces blood without breaking the blade', { t
   assert.equal(await page.locator('#player').getAttribute('value'), '87');
 });
 
-test('Reflect shows a countdown and can be blocked after a late response on mobile', { timeout: 20000 }, async t => {
+test('Reflect shows the Slash travelling back with boss warnings hidden', { timeout: 20000 }, async t => {
   const page = await openGame(t, { viewport: { width: 390, height: 770 }, hasTouch: true });
   await page.clock.install();
   await page.locator('#training').click();
@@ -373,26 +373,30 @@ test('Reflect shows a countdown and can be blocked after a late response on mobi
   await page.locator('#warning-toggle').click();
   await page.locator('#training-move').selectOption('reflect');
   await page.locator('#training-add-move').click();
+  const canvas = page.locator('#combat-fx');
+  await canvas.evaluate(canvas => {
+    const ctx = canvas.getContext('2d');
+    const fill = ctx.fill.bind(ctx);
+    ctx.fill = (...args) => {
+      if (ctx.fillStyle === '#c2f7ff') canvas.dataset.returnY = ctx.getTransform().f;
+      fill(...args);
+    };
+  });
   const now = await page.evaluate(() => Date.now());
   await page.clock.pauseAt(now + 50);
   await page.locator('#training-run-queue').click();
   await page.clock.runFor(340);
   await holdKey(page, 'k', 240);
 
-  const prompt = page.locator('#reflect-prompt');
-  assert(await prompt.isVisible());
-  const box = await prompt.boundingBox();
-  assert(box.y >= 0 && box.y + box.height <= page.viewportSize().height);
-  assert.match(await prompt.textContent(), /Attack reflected.*Hold Block/s);
-  const progress = page.locator('#reflect-progress');
-  const initial = await progress.evaluate(meter => meter.value);
+  assert.equal(await page.locator('#reflect-prompt, #reflect-progress').count(), 0);
+  const caught = Number(await canvas.getAttribute('data-return-y'));
+  assert(caught > 0);
   await page.clock.runFor(630);
-  assert(await prompt.isVisible());
-  assert((await progress.evaluate(meter => meter.value)) > initial + .5);
+  const returning = Number(await canvas.getAttribute('data-return-y'));
+  assert(returning > caught + 25, 'The reflected Slash should travel toward the Ranger before contact.');
   assert.equal(await page.locator('#player').getAttribute('value'), '100');
 
   await holdKey(page, 's', 530);
-  assert(await prompt.isHidden());
   assert.equal(await page.locator('#player').getAttribute('value'), '100');
   assert.match(await page.locator('#power-stock').textContent(), /Powerwaves: 1/);
 });

@@ -6,7 +6,7 @@ import {
 } from './battle-hud.mjs?v=79';
 import { attackTell } from './boss-attacks.mjs?v=97';
 import { paintBoss } from './boss-bodies.mjs?v=82';
-import { combatArt } from './combat-art.mjs?v=106';
+import { combatArt } from './combat-art.mjs?v=107';
 import { createRangerColorPicker } from './ranger-colors.mjs?v=77';
 import { lessons } from './tutorial.mjs?v=77';
 
@@ -40,10 +40,6 @@ export function createBattleView(cameraSession, cameraBonusPercent) {
   const grabRemaining = byId('grab-remaining');
   const grabProgress = byId('grab-progress');
   const grabInstruction = byId('grab-instruction');
-  const reflectPrompt = byId('reflect-prompt');
-  const reflectStatus = byId('reflect-status');
-  const reflectProgress = byId('reflect-progress');
-  const reflectInstruction = byId('reflect-instruction');
   const landscape = arena.querySelector('.arena-landscape');
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
   const visuals = combatArt(byId('combat-fx'), bossCanvas, reducedMotion);
@@ -120,7 +116,6 @@ export function createBattleView(cameraSession, cameraBonusPercent) {
     landscape.style.removeProperty('--landscape-turn');
     poisonStatus.hidden = true;
     grabPrompt.hidden = true;
-    reflectPrompt.hidden = true;
     renderHealthPulse('player', 0);
     renderHealthPulse('enemy', 0);
     visuals.clear();
@@ -209,17 +204,6 @@ export function createBattleView(cameraSession, cameraBonusPercent) {
       grabProgress.value = grabProgress.max - remaining;
     }
     const reflection = !round.finished && round.reflected?.[0];
-    reflectPrompt.hidden = !reflection;
-    if (reflection) {
-      const label = reflection.piercing ? 'Piercing reflection incoming' : 'Attack reflected';
-      const instruction = reflection.piercing ? 'This return pierces Block.' :
-        round.mode === 'camera' ? 'Lower your right arm and raise your left to Block.' :
-        round.mobile ? 'Hold Block for the return.' : 'Hold S to Block the return.';
-      if (reflectStatus.textContent !== label) reflectStatus.textContent = label;
-      if (reflectInstruction.textContent !== instruction) reflectInstruction.textContent = instruction;
-      reflectPrompt.toggleAttribute('data-piercing', reflection.piercing);
-      reflectProgress.value = (now - reflection.start) / (reflection.at - reflection.start);
-    }
     const rotation = reducedMotion.matches ? round.rotation : combat.rotationAt(now);
     if (rotation % 360) landscape.style.setProperty('--landscape-turn', 'rotate(' + rotation + 'deg) scale(1.6)');
     else landscape.style.removeProperty('--landscape-turn');
@@ -264,9 +248,14 @@ export function createBattleView(cameraSession, cameraBonusPercent) {
       guardBroken,
       guardBreakDrill: lessons[round.lessonIndex]?.id === 'guard-break',
     });
-    arena.dataset.state = danger ? 'danger' : 'ready';
+    const reflection = round.reflected?.[0];
+    arena.dataset.state = danger || reflection ? 'danger' : 'ready';
     renderBossLabel(round.smoke === 4 ? 'Smokescreen' : warning?.label ?? 'Boss warning');
     if (round.smoke === 4) showWarning(round, 'Slash to reveal the boss');
+    else if (reflection) showWarning(round, reflection.piercing ? 'Piercing reflection incoming' : 'Attack reflected',
+      true, reflection.piercing ? 'This return pierces Block.' :
+        round.mode === 'camera' ? 'Lower your right arm and raise your left to Block.' :
+        round.mobile ? 'Hold Block for the return.' : 'Hold S to Block the return.', false);
     else if (warning) showWarning(round, warning.message, true,
       round.restraint?.kind === 'grab' ? '' : warning.hint, warning.showGuardPose);
     else if (now < round.strikeNoticeUntil) showWarning(round, round.strikeNotice);

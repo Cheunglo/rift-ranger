@@ -160,22 +160,36 @@ export function createPracticeEffects(ctx, reducedMotion, { line, polygon, mix }
     const { target, scale: s } = scene;
     const still = reducedMotion.matches;
     const charge = Math.max(0, Math.min(1, (now - start) / (at - start)));
-    const flight = Math.max(0, Math.min(1, 1 - (at - now) / 340));
-    const travel = still ? (flight ? .55 : 0) : flight ** 1.25;
+    const flight = Math.max(0, Math.min(1, 1 - (at - now) / 720));
+    const travel = still ? (flight ? .55 : 0) : flight ** 1.18;
     const [endX, endY] = guard && !piercing ? scene.guardCenter : [scene.x, scene.floor - 55 * s];
     const x = mix(target.x, endX, travel);
     const y = mix(target.y, endY, travel);
     const color = piercing ? '#ff647b' : ice;
+    const wake = Math.max(0, travel - .21);
+    const wakeX = mix(target.x, endX, wake);
+    const wakeY = mix(target.y, endY, wake);
     if (flight === 0) {
-      const radius = (27 - charge * 11) * s;
-      ring(x, y, radius, radius * .8, piercing ? '#ff647b9c' : '#b9eaff9c', 2);
+      const radius = (28 - charge * 15) * s;
+      ring(x, y, radius, radius * .8, color + 'c0', 2.5);
+      if (!still && now - start < 130) {
+        const flash = 1 - (now - start) / 130;
+        const bloom = ctx.createRadialGradient(x, y, 0, x, y, 38 * s);
+        bloom.addColorStop(0, color);
+        bloom.addColorStop(1, color + '00');
+        ctx.save();
+        ctx.globalAlpha *= flash;
+        ctx.fillStyle = bloom;
+        ctx.fillRect(x - 38 * s, y - 38 * s, 76 * s, 76 * s);
+        ctx.restore();
+      }
     } else {
-      const tail = Math.max(0, travel - .16);
-      line([[mix(target.x, endX, tail), mix(target.y, endY, tail)], [x, y]],
-        piercing ? '#ff647b80' : '#b9eaff80', 4 * s);
+      line([[wakeX, wakeY], [x, y]], color + '80', 4 * s);
     }
-    if (action === 'basic') crescent(x, y, (17 + charge * 10) * s, color);
-    else if (action === 'power') {
+    if (action === 'basic') {
+      if (flight && !still) crescent(wakeX, wakeY, 18 * s, color + '56');
+      crescent(x, y, (17 + charge * 10) * s, color);
+    } else if (action === 'power') {
       ring(x, y, (14 + charge * 13) * s, (7 + charge * 6) * s, color, 3.5);
       ring(x, y, (9 + charge * 8) * s, (4 + charge * 4) * s, color, 2);
     } else {
