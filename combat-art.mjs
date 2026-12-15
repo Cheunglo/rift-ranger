@@ -11,6 +11,8 @@ const grabThrowJoints = {
   leadingLeg: [[0, 0], [-.38, .69], [.58, -.86], [-.51, .74], [-.12, .32]],
   trailingLeg: [[0, 0], [.24, -.72], [.52, -.42], [-.34, .85], [.12, -.15]],
 };
+const torsoOutline = [[-21,-70],[21,-70],[25,-60],[19,-33],[13,-27],[-13,-27],[-19,-33],[-25,-60]];
+const helmetOutline = [[-17,-86],[-11,-94],[11,-94],[17,-86],[16,-74],[10,-68],[-10,-68],[-16,-74]];
 
 // Canvas coordinates are CSS pixels. The boss anchors follow its existing sprite.
 /** Create the arena renderer and its per-round animation state. */
@@ -301,6 +303,34 @@ export function combatArt(canvas, beast, reducedMotion) {
     return 'rgb(' + channels.join(',') + ')';
   }
 
+  /** Paint the visible faces of an armour shell, including its thickness edge-on. */
+  function armorShell(outline, centerY, thickness, project, faceColor, edgeColor, highlight) {
+    const cap = depth => outline.map(([x, y]) => project(x * .83, mix(centerY, y, .87), depth));
+    const rear = cap(thickness);
+    const front = cap(-thickness);
+    const rim = outline.map(([x, y]) => project(x, y, 0));
+    const faces = [[rear, faceColor, 1.6], [front.slice().reverse(), faceColor, 1.6]];
+    for (let i = 0; i < outline.length; i++) {
+      const next = (i + 1) % outline.length;
+      faces.push(
+        [[rear[next], rear[i], rim[i], rim[next]], i < 3 ? highlight : edgeColor, .85],
+        [[rim[next], rim[i], front[i], front[next]], i < 3 ? faceColor : highlight, .85],
+      );
+    }
+    const visible = faces.filter(([points]) => points.reduce((area, [x, y], i) => {
+      const next = points[(i + 1) % points.length];
+      return area + x * next[1] - y * next[0];
+    }, 0) > 0);
+    const depthOf = points => points.reduce((sum, point) => sum + point[2], 0) / points.length;
+    visible.sort(([a], [b]) => depthOf(a) - depthOf(b));
+    for (const [points, color, width] of visible) {
+      polygon(color, points);
+      ctx.strokeStyle = '#171326';
+      ctx.lineWidth = width;
+      ctx.stroke();
+    }
+  }
+
   /** Draw the selected armour, Aura, and pose including a right-knee kneel. */
   function ranger(scene, aura, auraStage, suit, damagePulse, beamWindUp, pose) {
     // Leave the Aura, trim, and outline at their own colours.
@@ -312,28 +342,27 @@ export function combatArt(canvas, beast, reducedMotion) {
     const light = pulseTint(suit.light, suit.pulse, tint);
     const shade = pulseTint(suit.shade, suit.pulse, tint);
     const pitch = pose.grab?.pitch ?? 0;
-    const depth = Math.cos(pitch) - .42 * Math.sin(pitch);
-    const projectY = y => (y + 34) * depth - 34;
+    const sin = Math.sin(pitch);
+    const cos = Math.cos(pitch);
+    const rearVisible = cos > .42 * sin;
+    const project = (x, y, z = 0) => {
+      const down = y + 34;
+      const near = z * cos - down * sin;
+      const perspective = 1 + near * .0028;
+      return [x * perspective, (down * cos + z * sin + near * .42) * perspective - 34, near];
+    };
     const projectLimb = (joints, side) => {
       if (!pitch) return joints;
       const rootY = joints[0][1];
-      // Limbs tumble through different depths even when the torso is nearly edge-on.
-      const limbDepth = Math.max(-1, Math.min(1, depth + side * .54 * Math.sin(2 * pitch)));
-      return joints.map(([x, y]) => [x, projectY(rootY) + (y - rootY) * limbDepth]);
-    };
-    /** Foreshorten each plate about its center while retaining its edge thickness. */
-    const projectPlate = center => {
-      if (!pitch) return;
-      ctx.translate(0, projectY(center));
-      ctx.scale(1, Math.max(.31, Math.abs(depth)));
-      ctx.translate(0, -center);
+      const reach = side * .65 * Math.sin(2 * pitch);
+      return joints.map(([x, y]) => project(x, y, (y - rootY) * reach));
     };
     ctx.save();
     ctx.translate(scene.x, scene.floor);
     ctx.scale(scene.scale, scene.scale);
     ctx.fillStyle = '#140e24a0';
     ctx.beginPath();
-    ctx.ellipse(0, -2, 36, 8, 0, 0, Math.PI * 2);
+    ctx.ellipse(0, -2 + 4 * sin, 36 + 4 * sin, 8 + 2 * sin, 0, 0, Math.PI * 2);
     ctx.fill();
     if (pose.grab) {
       ctx.translate(0, -pose.grab.lift - 34);
@@ -392,6 +421,15 @@ export function combatArt(canvas, beast, reducedMotion) {
       polygon(light, [[17,-32],[5,-27],[9,-8],[19,-5]]);
     }
     if (!pose.grab) ctx.translate(0, 22 * kneel);
+    const nearArms = [];
+    const paintArm = visible => {
+      line(visible, '#171326', 17);
+      line(visible, armColor, 11);
+      line(visible.slice(1), shade, 7);
+      const [handX, handY] = visible[2];
+      ctx.fillStyle = '#e8ff75';
+      ctx.fillRect(handX - 4, handY - 4, 8, 8);
+    };
     for (const [side, lift] of [[-1, leftLift], [1, rightLift]]) {
       const joints = arm(side, lift);
       if (pose.grab) {
@@ -401,33 +439,54 @@ export function combatArt(canvas, beast, reducedMotion) {
         if (side === recovery?.direction) braceGrabArm(joints, side, pose.grab);
       }
       const visible = projectLimb(joints, side);
-      line(visible, '#171326', 17);
-      line(visible, armColor, 11);
-      line(visible.slice(1), shade, 7);
-      const [handX, handY] = visible[2];
-      ctx.fillStyle = '#e8ff75';
-      ctx.fillRect(handX - 4, handY - 4, 8, 8);
+      if (pitch > .25 && visible[2][2] > project(0, -50)[2] + 5) nearArms.push(visible);
+      else paintArm(visible);
     }
-    ctx.save();
-    projectPlate(-50);
-    polygon('#171326', [[-21,-70],[21,-70],[25,-60],[19,-33],[13,-27],[-13,-27],[-19,-33],[-25,-60]]);
-    polygon(plate, [[-19,-67],[19,-67],[22,-60],[15,-37],[-15,-37],[-22,-60]]);
-    polygon(shade, [[-15,-37],[15,-37],[12,-31],[-12,-31]]);
-    polygon('#4b416f', [[0,-61],[9,-54],[0,-44],[-9,-54]]);
-    polygon('#e8ff75', [[0,-58],[5,-54],[0,-48],[-5,-54]]);
-    practiceEffects.drawMark(pose.marks);
-    ctx.restore();
-    ctx.save();
-    projectPlate(-82);
-    if (pose.grab?.flail) {
-      ctx.translate(0, -71);
-      ctx.rotate(pose.grab.flail.head);
-      ctx.translate(0, 71);
+    if (pitch) {
+      armorShell(torsoOutline, -50, 9, project, plate, shade, armColor);
+      const face = rearVisible ? 9 : -9;
+      const chest = [[0,-59],[7,-53],[0,-45],[-7,-53]];
+      polygon('#e8ff75', chest.map(([x, y]) => project(x, y, face)));
+      if (pose.marks) {
+        const [x, y] = project(0, -54, face);
+        ctx.save();
+        ctx.translate(x, y + 54);
+        practiceEffects.drawMark(pose.marks);
+        ctx.restore();
+      }
+
+      const headTilt = pose.grab.flail?.head ?? 0;
+      const headCos = Math.cos(headTilt);
+      const headSin = Math.sin(headTilt);
+      const headPoint = (x, y, z) => project(x * headCos - (y + 71) * headSin,
+        (y + 71) * headCos + x * headSin - 71, z);
+      const helmetDepth = 8;
+      armorShell(helmetOutline, -81, helmetDepth, headPoint, helmet, shade, light);
+      if (rearVisible) {
+        polygon('#e8ff75', [[-2,-89],[2,-89],[2,-75],[-2,-75]].map(([x, y]) => headPoint(x, y, helmetDepth)));
+      } else {
+        polygon('#161b2c', [[-11,-85],[11,-85],[9,-76],[-9,-76]].map(([x, y]) => headPoint(x, y, -helmetDepth)));
+        line([headPoint(-8, -82, -helmetDepth), headPoint(5, -82, -helmetDepth)], '#a6edff', 1.5);
+      }
+      nearArms.sort((a, b) => a[2][2] - b[2][2]).forEach(paintArm);
+    } else {
+      polygon('#171326', torsoOutline);
+      polygon(plate, [[-19,-67],[19,-67],[22,-60],[15,-37],[-15,-37],[-22,-60]]);
+      polygon(shade, [[-15,-37],[15,-37],[12,-31],[-12,-31]]);
+      polygon('#4b416f', [[0,-61],[9,-54],[0,-44],[-9,-54]]);
+      polygon('#e8ff75', [[0,-58],[5,-54],[0,-48],[-5,-54]]);
+      practiceEffects.drawMark(pose.marks);
+      ctx.save();
+      if (pose.grab?.flail) {
+        ctx.translate(0, -71);
+        ctx.rotate(pose.grab.flail.head);
+        ctx.translate(0, 71);
+      }
+      polygon('#171326', helmetOutline);
+      polygon(helmet, [[-13,-85],[-9,-90],[9,-90],[13,-85],[12,-76],[8,-72],[-8,-72],[-12,-76]]);
+      polygon('#e8ff75', [[-2,-89],[2,-89],[2,-75],[-2,-75]]);
+      ctx.restore();
     }
-    polygon('#171326', [[-17,-86],[-11,-94],[11,-94],[17,-86],[16,-74],[10,-68],[-10,-68],[-16,-74]]);
-    polygon(helmet, [[-13,-85],[-9,-90],[9,-90],[13,-85],[12,-76],[8,-72],[-8,-72],[-12,-76]]);
-    polygon('#e8ff75', [[-2,-89],[2,-89],[2,-75],[-2,-75]]);
-    ctx.restore();
     practiceEffects.drawRangerStatus(pose);
     if (beamWindUp) {
       line([[-10, -55], [10, -55]], '#fff5dd', 2);
